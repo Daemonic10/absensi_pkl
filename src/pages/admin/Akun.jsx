@@ -10,9 +10,12 @@ const KOSONG = { nama: '', username: '', email: '', password: '', nomor_induk: '
 
 const KELAS = 'XII'
 const JURUSAN = [
-  ['RPL', 'REKAYASA PERANGKAT LUNAK (RPL)'],
-  ['TKJ', 'TEKNIK KOMPUTER JARINGAN (TKJ)'],
-  ['BC', 'BROADCASTING (BC)'],
+  ['RPL 1', 'REKAYASA PERANGKAT LUNAK (RPL) 1'],
+  ['RPL 2', 'REKAYASA PERANGKAT LUNAK (RPL) 2'],
+  ['TKJ 1', 'TEKNIK KOMPUTER JARINGAN (TKJ) 1'],
+  ['TKJ 2', 'TEKNIK KOMPUTER JARINGAN (TKJ) 2'],
+  ['BC 1', 'BROADCASTING (BC) 1'],
+  ['BC 2', 'BROADCASTING (BC) 2'],
 ]
 
 /** CRUD akun Guru Pembimbing atau Siswa (+ penempatan PKL untuk siswa). */
