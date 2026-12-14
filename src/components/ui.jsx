@@ -3,18 +3,19 @@ import { Loader2, X, Image as ImageIcon } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 
 export const inputCls =
-  'w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-teal-700 focus:ring-1 focus:ring-teal-700'
+  'w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-base text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-black focus:ring-2 focus:ring-[#FFC629] sm:text-sm'
 
 const VARIAN = {
-  primary: 'border border-teal-700 bg-teal-700 text-white hover:bg-teal-800 hover:border-teal-800',
-  secondary: 'border border-neutral-300 bg-white text-neutral-900 hover:border-neutral-900',
-  danger: 'border border-neutral-900 bg-neutral-900 text-white hover:bg-black',
+  primary: 'border border-[#FFC629] bg-[#FFC629] text-black hover:bg-[#F2B800] hover:border-[#F2B800]',
+  secondary: 'border border-black/10 bg-white text-neutral-900 hover:border-black',
+  danger: 'border border-black bg-black text-white hover:bg-neutral-800',
+  dark: 'border border-black bg-black text-white hover:bg-neutral-800',
 }
 
 export function Button({ variant = 'primary', loading, className = '', children, disabled, ...p }) {
   return (
     <button type="button" {...p} disabled={disabled || loading}
-      className={`inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 ${VARIAN[variant]} ${className}`}>
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${VARIAN[variant]} ${className}`}>
       {loading && <Loader2 className="size-4 animate-spin" />}
       {children}
     </button>
@@ -23,45 +24,41 @@ export function Button({ variant = 'primary', loading, className = '', children,
 
 export const Field = ({ label, children }) => (
   <label className="block space-y-1">
-    <span className="text-xs font-medium text-neutral-500">{label}</span>
+    <span className="text-xs font-medium text-neutral-600">{label}</span>
     {children}
   </label>
 )
 
 export const Card = ({ className = '', children }) => (
-  <div className={`rounded-lg border border-neutral-200 bg-white p-4 tabular-nums ${className}`}>{children}</div>
+  <div className={`rounded-3xl border border-black/5 bg-[#F1F1EF] p-4 tabular-nums sm:p-5 ${className}`}>{children}</div>
 )
 
-/* Satu aksen (teal) + netral. Makna status dibawa oleh teks, bukan warna tambahan. */
+/* Satu aksen (kuning) + hitam/putih/abu. Makna status dibawa oleh teks, bukan warna tambahan. */
 const WARNA = {
-  green: 'border-teal-700/30 bg-teal-50 text-teal-800',
-  red: 'border-neutral-900 bg-neutral-900 text-white',
-  amber: 'border-neutral-400 bg-white text-neutral-800',
-  slate: 'border-neutral-200 bg-neutral-100 text-neutral-700',
-  blue: 'border-teal-700 bg-white text-teal-800',
+  green: 'border-[#FFC629] bg-[#FFC629] text-black',
+  red: 'border-black bg-black text-white',
+  amber: 'border-black/20 bg-white text-neutral-800',
+  slate: 'border-transparent bg-black/5 text-neutral-700',
+  blue: 'border-[#FFC629] bg-[#FFF0B8] text-black',
 }
 export const Badge = ({ warna = 'slate', children }) => (
-  <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium tabular-nums ${WARNA[warna]}`}>{children}</span>
+  <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums ${WARNA[warna]}`}>{children}</span>
 )
 
-const ALERT = {
-  ...WARNA,
-  red: 'border-l-4 border-neutral-900 bg-white text-neutral-900',
-}
 export const Alert = ({ warna = 'red', children }) =>
-  children ? <div role="alert" className={`rounded-md border px-3 py-2 text-sm ${ALERT[warna]}`}>{children}</div> : null
+  children ? <div role="alert" className={`rounded-2xl border px-4 py-3 text-sm font-medium ${WARNA[warna]}`}>{children}</div> : null
 
 export const Loading = () => (
-  <div className="flex justify-center p-10"><Loader2 className="size-6 animate-spin text-teal-700" /></div>
+  <div className="flex justify-center p-10"><Loader2 className="size-6 animate-spin text-black" /></div>
 )
 
 export function Modal({ judul, onClose, children }) {
   return (
-    <div className="fixed inset-0 z-[2000] flex items-end justify-center bg-neutral-900/40 sm:items-center sm:p-4 print:hidden">
-      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-xl border border-neutral-200 bg-white p-4 tabular-nums sm:rounded-xl">
-        <div className="mb-3 flex items-center justify-between border-b border-neutral-200 pb-3">
-          <h2 className="text-sm font-semibold">{judul}</h2>
-          <button onClick={onClose} aria-label="Tutup" className="rounded-md border border-transparent p-1 hover:border-neutral-300"><X className="size-5" /></button>
+    <div className="fixed inset-0 z-[2000] flex items-end justify-center bg-black/50 sm:items-center sm:p-4 print:hidden">
+      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 tabular-nums sm:rounded-3xl">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-semibold tracking-tight">{judul}</h2>
+          <button onClick={onClose} aria-label="Tutup" className="grid size-9 place-items-center rounded-full border border-black/10 hover:border-black"><X className="size-5" /></button>
         </div>
         {children}
       </div>
@@ -71,14 +68,14 @@ export function Modal({ judul, onClose, children }) {
 
 export function Table({ kolom, children, kosong }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+    <div className="overflow-x-auto rounded-3xl border border-black/5 bg-[#F1F1EF]">
       <table className="w-full text-left text-sm tabular-nums">
-        <thead className="border-b border-neutral-200 bg-[#F8F8F7] text-xs font-medium uppercase tracking-wide text-neutral-500">
-          <tr>{kolom.map((k) => <th key={k} className="px-3 py-2 font-medium">{k}</th>)}</tr>
+        <thead className="border-b border-black/10 text-xs text-neutral-500">
+          <tr>{kolom.map((k) => <th key={k} className="px-4 py-3 font-medium">{k}</th>)}</tr>
         </thead>
-        <tbody className="divide-y divide-neutral-200 [&_td]:px-3 [&_td]:py-2.5 [&_td]:align-top">{children}</tbody>
+        <tbody className="divide-y divide-black/5 [&_td]:px-4 [&_td]:py-3 [&_td]:align-top">{children}</tbody>
       </table>
-      {kosong && <p className="border-t border-neutral-200 p-6 text-center text-sm text-neutral-500">Belum ada data.</p>}
+      {kosong && <p className="p-6 text-center text-sm text-neutral-500">Belum ada data.</p>}
     </div>
   )
 }
@@ -94,10 +91,10 @@ export function FotoLink({ path, label = 'Foto' }) {
   }
   return (
     <>
-      <button type="button" onClick={buka} className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 underline underline-offset-2 hover:text-teal-900 print:hidden">
+      <button type="button" onClick={buka} className="inline-flex items-center gap-1 text-xs font-semibold text-black underline decoration-[#FFC629] decoration-2 underline-offset-4 print:hidden">
         <ImageIcon className="size-3.5" />{label}
       </button>
-      {url && <Modal judul={label} onClose={() => setUrl(null)}><img src={url} alt={label} className="w-full rounded-md border border-neutral-200" /></Modal>}
+      {url && <Modal judul={label} onClose={() => setUrl(null)}><img src={url} alt={label} className="w-full rounded-2xl" /></Modal>}
     </>
   )
 }

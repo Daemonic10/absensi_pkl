@@ -54,18 +54,21 @@ export default function Laporan() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3 print:hidden">
+      <section className="flex flex-wrap items-end justify-between gap-4 rounded-3xl bg-[#FFC629] p-5 text-black sm:p-6 print:hidden">
         <div>
-          <h1 className="text-lg font-semibold">Laporan Absensi</h1>
-          <p className="text-sm text-neutral-500">{formatTanggal(dari)} s.d. {formatTanggal(sampai)}</p>
+          <p className="text-xs font-medium text-black/60">Periode</p>
+          <h1 className="text-3xl font-semibold leading-[1.1] tracking-tight sm:text-4xl">Laporan<br />Absensi</h1>
+          <p className="mt-2 text-sm text-black/70">{formatTanggal(dari)} s.d. {formatTanggal(sampai)}</p>
         </div>
-        <Button onClick={() => window.print()} disabled={loading || !tampil.length}>
+        <Button variant="dark" onClick={() => window.print()} disabled={loading || !tampil.length}>
           <Printer className="size-4" />Cetak / Simpan PDF
         </Button>
-      </div>
+      </section>
 
-      <Card className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 print:hidden">
-        <Field label="Pilih minggu (tanggal apa saja)"><input type="date" className={inputCls} value={dari} onChange={pilihMinggu} /></Field>
+      <Card className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 print:hidden">
+        <div className="col-span-2 sm:col-span-1">
+          <Field label="Pilih minggu (tanggal apa saja)"><input type="date" className={inputCls} value={dari} onChange={pilihMinggu} /></Field>
+        </div>
         <Field label="Dari"><input type="date" className={inputCls} value={dari} onChange={(e) => e.target.value && setDari(e.target.value)} /></Field>
         <Field label="Sampai"><input type="date" className={inputCls} value={sampai} onChange={(e) => e.target.value && setSampai(e.target.value)} /></Field>
         {select('siswa', 'Siswa')}
@@ -73,32 +76,74 @@ export default function Laporan() {
         {select('jurusan', 'Jurusan')}
       </Card>
 
-      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-neutral-200 bg-neutral-200 tabular-nums sm:grid-cols-4 print:hidden">
+      <dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-4 print:hidden">
         {Object.entries(jumlah).map(([k, v]) => (
-          <div key={k} className="bg-white px-4 py-3">
-            <dt className="text-xs text-neutral-500">{k}</dt>
-            <dd className="mt-1 text-2xl font-semibold leading-none">{v}</dd>
+          <div key={k} className="rounded-3xl border border-black/5 bg-[#F1F1EF] p-4">
+            <dt className="text-xs text-neutral-600">{k}</dt>
+            <dd className="mt-2 text-4xl font-semibold leading-none tracking-tight">{v}</dd>
           </div>
         ))}
       </dl>
       <Alert>{error}</Alert>
 
       {loading ? <Loading /> : (
-        <div className="print:hidden">
-          <Table kolom={['Tanggal', 'Siswa', 'Industri', 'Status', 'Masuk', 'Pulang', 'Jurnal']} kosong={!tampil.length}>
+        <>
+          {/* HP: daftar kartu */}
+          <ul className="grid gap-3 md:hidden print:hidden">
             {tampil.map((r) => (
-              <tr key={r.id}>
-                <td className="whitespace-nowrap">{formatTanggal(r.tanggal)}</td>
-                <td><span className="font-medium">{r.nama_siswa}</span><div className="text-xs text-neutral-500">{r.kelas} {r.jurusan}</div></td>
-                <td>{r.nama_industri || '-'}</td>
-                <td><StatusKehadiran r={r} /><div><FotoLink path={r.bukti_izin} label="Surat" /></div></td>
-                <td>{jamDi(tz, r.jam_masuk)} {r.jam_masuk && jamDi(tz, r.jam_masuk) > BATAS_MASUK && <Badge warna="amber">Terlambat</Badge>}<div><FotoLink path={r.foto_masuk} label="Foto masuk" /></div></td>
-                <td>{r.status_pulang === 'Tidak Absen Pulang' ? <Badge warna="red">{r.status_pulang}</Badge> : jamDi(tz, r.jam_pulang)}<div><FotoLink path={r.foto_pulang} label="Foto pulang" /></div></td>
-                <td className="max-w-xs">{r.kegiatan || r.keterangan || '-'}</td>
-              </tr>
+              <li key={r.id} className="space-y-3 rounded-3xl border border-black/5 bg-[#F1F1EF] p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{r.nama_siswa}</p>
+                    <p className="text-xs text-neutral-500">{r.kelas} {r.jurusan}</p>
+                  </div>
+                  <span className="whitespace-nowrap text-xs text-neutral-600">{formatTanggal(r.tanggal)}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusKehadiran r={r} />
+                  <FotoLink path={r.bukti_izin} label="Surat" />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1 rounded-2xl bg-white p-3">
+                    <p className="text-[11px] text-neutral-500">Masuk</p>
+                    <p className="text-xl font-semibold leading-none">{jamDi(tz, r.jam_masuk)}</p>
+                    {r.jam_masuk && jamDi(tz, r.jam_masuk) > BATAS_MASUK && <div><Badge warna="amber">Terlambat</Badge></div>}
+                    <div><FotoLink path={r.foto_masuk} label="Foto masuk" /></div>
+                  </div>
+                  <div className="space-y-1 rounded-2xl bg-white p-3">
+                    <p className="text-[11px] text-neutral-500">Pulang</p>
+                    {r.status_pulang === 'Tidak Absen Pulang'
+                      ? <div><Badge warna="red">{r.status_pulang}</Badge></div>
+                      : <p className="text-xl font-semibold leading-none">{jamDi(tz, r.jam_pulang)}</p>}
+                    <div><FotoLink path={r.foto_pulang} label="Foto pulang" /></div>
+                  </div>
+                </div>
+                <div className="text-sm">
+                  <p className="text-xs text-neutral-500">{r.nama_industri || '-'}</p>
+                  <p>{r.kegiatan || r.keterangan || '-'}</p>
+                </div>
+              </li>
             ))}
-          </Table>
-        </div>
+            {!tampil.length && <li className="rounded-3xl border border-black/5 bg-[#F1F1EF] p-6 text-center text-sm text-neutral-500">Belum ada data.</li>}
+          </ul>
+
+          {/* Layar md ke atas: tabel */}
+          <div className="hidden md:block print:hidden">
+            <Table kolom={['Tanggal', 'Siswa', 'Industri', 'Status', 'Masuk', 'Pulang', 'Jurnal']} kosong={!tampil.length}>
+              {tampil.map((r) => (
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap">{formatTanggal(r.tanggal)}</td>
+                  <td><span className="font-medium">{r.nama_siswa}</span><div className="text-xs text-neutral-500">{r.kelas} {r.jurusan}</div></td>
+                  <td>{r.nama_industri || '-'}</td>
+                  <td><StatusKehadiran r={r} /><div><FotoLink path={r.bukti_izin} label="Surat" /></div></td>
+                  <td>{jamDi(tz, r.jam_masuk)} {r.jam_masuk && jamDi(tz, r.jam_masuk) > BATAS_MASUK && <Badge warna="amber">Terlambat</Badge>}<div><FotoLink path={r.foto_masuk} label="Foto masuk" /></div></td>
+                  <td>{r.status_pulang === 'Tidak Absen Pulang' ? <Badge warna="red">{r.status_pulang}</Badge> : jamDi(tz, r.jam_pulang)}<div><FotoLink path={r.foto_pulang} label="Foto pulang" /></div></td>
+                  <td className="max-w-xs">{r.kegiatan || r.keterangan || '-'}</td>
+                </tr>
+              ))}
+            </Table>
+          </div>
+        </>
       )}
 
       {/* Versi cetak */}

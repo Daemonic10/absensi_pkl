@@ -28,13 +28,15 @@ export default function KameraInput({ file, onChange, label = 'Ambil foto selfie
   }
 
   return (
-    <div className="space-y-1.5">
-      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-neutral-400 bg-white p-4 text-sm text-neutral-600 hover:border-neutral-900 focus-within:border-teal-700 focus-within:ring-1 focus-within:ring-teal-700">
-        {url ? <img src={url} alt="Pratinjau" className="max-h-56 rounded-md border border-neutral-200" /> : <Camera className="size-8 text-teal-700" />}
-        <span className="font-medium">{url ? 'Ulangi foto' : label}</span>
+    <div className="space-y-2">
+      <label className="flex cursor-pointer flex-col items-center gap-3 rounded-3xl border border-dashed border-black/30 bg-[#F1F1EF] p-5 text-sm text-neutral-700 hover:border-black focus-within:border-black focus-within:ring-2 focus-within:ring-[#FFC629]">
+        {url
+          ? <img src={url} alt="Pratinjau" className="max-h-64 w-full rounded-2xl object-contain" />
+          : <span className="grid size-14 place-items-center rounded-full bg-[#FFC629] text-black"><Camera className="size-7" /></span>}
+        <span className="font-semibold">{url ? 'Ulangi foto' : label}</span>
         <input type="file" accept="image/*" capture={capture} className="sr-only" onChange={pilih} />
       </label>
-      {error && <p className="border-l-2 border-neutral-900 pl-2 text-xs font-medium text-neutral-900">{error}</p>}
+      {error && <p className="rounded-xl bg-black px-3 py-2 text-xs font-medium text-white">{error}</p>}
     </div>
   )
 }
