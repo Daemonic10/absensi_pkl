@@ -28,13 +28,13 @@ export default function KameraInput({ file, onChange, label = 'Ambil foto selfie
   }
 
   return (
-    <div className="space-y-1">
-      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">
-        {url ? <img src={url} alt="Pratinjau" className="max-h-56 rounded-lg" /> : <Camera className="size-8 text-teal-700" />}
-        <span>{url ? 'Ulangi foto' : label}</span>
+    <div className="space-y-1.5">
+      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-neutral-400 bg-white p-4 text-sm text-neutral-600 hover:border-neutral-900 focus-within:border-teal-700 focus-within:ring-1 focus-within:ring-teal-700">
+        {url ? <img src={url} alt="Pratinjau" className="max-h-56 rounded-md border border-neutral-200" /> : <Camera className="size-8 text-teal-700" />}
+        <span className="font-medium">{url ? 'Ulangi foto' : label}</span>
         <input type="file" accept="image/*" capture={capture} className="sr-only" onChange={pilih} />
       </label>
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="border-l-2 border-neutral-900 pl-2 text-xs font-medium text-neutral-900">{error}</p>}
     </div>
   )
 }

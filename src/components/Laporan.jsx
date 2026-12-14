@@ -54,6 +54,16 @@ export default function Laporan() {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 print:hidden">
+        <div>
+          <h1 className="text-lg font-semibold">Laporan Absensi</h1>
+          <p className="text-sm text-neutral-500">{formatTanggal(dari)} s.d. {formatTanggal(sampai)}</p>
+        </div>
+        <Button onClick={() => window.print()} disabled={loading || !tampil.length}>
+          <Printer className="size-4" />Cetak / Simpan PDF
+        </Button>
+      </div>
+
       <Card className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6 print:hidden">
         <Field label="Pilih minggu (tanggal apa saja)"><input type="date" className={inputCls} value={dari} onChange={pilihMinggu} /></Field>
         <Field label="Dari"><input type="date" className={inputCls} value={dari} onChange={(e) => e.target.value && setDari(e.target.value)} /></Field>
@@ -62,12 +72,15 @@ export default function Laporan() {
         {select('industri', 'Industri')}
         {select('jurusan', 'Jurusan')}
       </Card>
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
-        {Object.entries(jumlah).map(([k, v]) => <Badge key={k}>{k}: {v}</Badge>)}
-        <Button className="ml-auto" onClick={() => window.print()} disabled={loading || !tampil.length}>
-          <Printer className="size-4" />Cetak / Simpan PDF
-        </Button>
-      </div>
+
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-neutral-200 bg-neutral-200 tabular-nums sm:grid-cols-4 print:hidden">
+        {Object.entries(jumlah).map(([k, v]) => (
+          <div key={k} className="bg-white px-4 py-3">
+            <dt className="text-xs text-neutral-500">{k}</dt>
+            <dd className="mt-1 text-2xl font-semibold leading-none">{v}</dd>
+          </div>
+        ))}
+      </dl>
       <Alert>{error}</Alert>
 
       {loading ? <Loading /> : (
@@ -76,7 +89,7 @@ export default function Laporan() {
             {tampil.map((r) => (
               <tr key={r.id}>
                 <td className="whitespace-nowrap">{formatTanggal(r.tanggal)}</td>
-                <td>{r.nama_siswa}<div className="text-xs text-slate-500">{r.kelas} {r.jurusan}</div></td>
+                <td><span className="font-medium">{r.nama_siswa}</span><div className="text-xs text-neutral-500">{r.kelas} {r.jurusan}</div></td>
                 <td>{r.nama_industri || '-'}</td>
                 <td><StatusKehadiran r={r} /><div><FotoLink path={r.bukti_izin} label="Surat" /></div></td>
                 <td>{jamDi(tz, r.jam_masuk)} {r.jam_masuk && jamDi(tz, r.jam_masuk) > BATAS_MASUK && <Badge warna="amber">Terlambat</Badge>}<div><FotoLink path={r.foto_masuk} label="Foto masuk" /></div></td>
@@ -121,7 +134,7 @@ export default function Laporan() {
             <div key={jabatan}>
               <p className="h-4">{atas}</p><p>{jabatan}</p>
               <div className="h-16" />
-              <p className="border-t border-black pt-1">{nama || ' '}</p>
+              <p className="border-t border-black pt-1">{nama || ' '}</p>
             </div>
           ))}
         </div>
