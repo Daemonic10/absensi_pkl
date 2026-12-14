@@ -15,24 +15,24 @@ export default function Riwayat() {
   if (loading) return <Loading />
   return (
     <div className="space-y-3">
-      <h1 className="font-semibold">Riwayat Kehadiran</h1>
+      <h1 className="text-xl font-semibold tracking-tight">Riwayat Kehadiran</h1>
       <Alert>{error}</Alert>
-      {!data?.length && <Card className="text-center text-sm text-slate-500">Belum ada riwayat.</Card>}
+      {!data?.length && <Card className="text-center text-sm text-neutral-500">Belum ada riwayat.</Card>}
       {data?.map((r) => (
-        <Card key={r.id} className="space-y-1 text-sm">
-          <div className="flex items-center justify-between">
+        <Card key={r.id} className="space-y-2 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <b>{formatTanggal(r.tanggal, { weekday: 'short', day: 'numeric', month: 'short' })}</b>
             <StatusKehadiran r={r} />
           </div>
           {r.status_kehadiran === 'hadir' ? (
             <>
-              <p>{jamDi(tz, r.jam_masuk)} - {jamDi(tz, r.jam_pulang)} {r.status_pulang === 'Tidak Absen Pulang' && <Badge warna="red">{r.status_pulang}</Badge>}</p>
-              {r.kegiatan && <p className="text-slate-600">{r.kegiatan}</p>}
+              <p className="text-2xl font-semibold leading-none tracking-tight">{jamDi(tz, r.jam_masuk)} – {jamDi(tz, r.jam_pulang)} {r.status_pulang === 'Tidak Absen Pulang' && <Badge warna="red">{r.status_pulang}</Badge>}</p>
+              {r.kegiatan && <p className="break-words text-neutral-600">{r.kegiatan}</p>}
               <StatusParaf status={r.status_paraf} />
-              {r.catatan_guru && <p className="text-amber-700">Catatan: {r.catatan_guru}</p>}
+              {r.catatan_guru && <p className="rounded-xl bg-white p-3 text-neutral-800">Catatan guru: {r.catatan_guru}</p>}
               {r.status_paraf === 'revisi' && <Button variant="secondary" onClick={() => setRevisi(r)}>Perbaiki jurnal</Button>}
             </>
-          ) : <p className="text-slate-600">{r.keterangan}</p>}
+          ) : <p className="break-words text-neutral-600">{r.keterangan}</p>}
         </Card>
       ))}
       {revisi && (

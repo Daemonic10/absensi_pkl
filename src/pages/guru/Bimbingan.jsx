@@ -41,19 +41,19 @@ export default function Bimbingan() {
   if (loading) return <Loading />
   return (
     <div className="space-y-3">
-      <h1 className="text-lg font-bold">Siswa Bimbingan</h1>
+      <h1 className="text-xl font-semibold tracking-tight">Siswa Bimbingan</h1>
       <Alert>{error || (!form && pesan)}</Alert>
-      <div className="flex gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row">
         <select className={inputCls} value={pilih} onChange={(e) => setPilih(e.target.value)} aria-label="Siswa tanpa pembimbing">
           <option value="">Pilih siswa yang belum punya pembimbing ({data?.bebas.length || 0})</option>
           {data?.bebas.map((s) => <option key={s.id} value={s.id}>{s.nama} · {s.kelas} {s.jurusan}</option>)}
         </select>
-        <Button onClick={tambah} disabled={!pilih} loading={sibuk}><Plus className="size-4" />Tambah</Button>
+        <Button onClick={tambah} disabled={!pilih} loading={sibuk} className="sm:shrink-0"><Plus className="size-4" />Tambah</Button>
       </div>
       <Table kolom={['Siswa', 'Industri', 'Periode PKL', '']} kosong={!data?.siswa.length}>
         {data?.siswa.map((p) => (
           <tr key={p.id}>
-            <td className="font-medium">{p.siswa.nama}<div className="text-xs font-normal text-slate-500">{p.siswa.kelas} {p.siswa.jurusan}</div></td>
+            <td className="font-medium">{p.siswa.nama}<div className="text-xs font-normal text-neutral-500">{p.siswa.kelas} {p.siswa.jurusan}</div></td>
             <td>{data.industri.find((i) => i.id === p.industri_id)?.nama_industri || '-'}</td>
             <td>{p.tgl_mulai ? `${formatTanggal(p.tgl_mulai)} - ${formatTanggal(p.tgl_selesai)}` : 'Belum diatur'}</td>
             <td className="whitespace-nowrap">
@@ -65,7 +65,7 @@ export default function Bimbingan() {
       </Table>
       {form && (
         <Modal judul={`Jadwal PKL · ${form.siswa.nama}`} onClose={() => setForm(null)}>
-          <form onSubmit={simpanJadwal} className="space-y-3">
+          <form onSubmit={simpanJadwal} className="space-y-4">
             <Alert>{pesan}</Alert>
             <Field label="Industri">
               <select className={inputCls} value={form.industri_id || ''} onChange={set('industri_id')}>

@@ -1,12 +1,13 @@
-import { useState } from 'react'
+import { Children, cloneElement, Fragment, isValidElement, useState } from 'react'
 import { Loader2, X, Image as ImageIcon } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 
+/* Input: tinggi 44px (touch target), font 16px di HP agar iOS tidak zoom */
 export const inputCls =
-  'w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-base text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-black focus:ring-2 focus:ring-[#FFC629] sm:text-sm'
+  'block min-h-11 w-full min-w-0 rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-base text-neutral-900 outline-none transition-colors placeholder:text-neutral-400 hover:border-black/30 focus:border-black focus:ring-2 focus:ring-brand disabled:bg-neutral-100 disabled:text-neutral-500 sm:text-sm'
 
 const VARIAN = {
-  primary: 'border border-[#FFC629] bg-[#FFC629] text-black hover:bg-[#F2B800] hover:border-[#F2B800]',
+  primary: 'border border-brand bg-brand text-black hover:border-brand-600 hover:bg-brand-600',
   secondary: 'border border-black/10 bg-white text-neutral-900 hover:border-black',
   danger: 'border border-black bg-black text-white hover:bg-neutral-800',
   dark: 'border border-black bg-black text-white hover:bg-neutral-800',
@@ -15,7 +16,7 @@ const VARIAN = {
 export function Button({ variant = 'primary', loading, className = '', children, disabled, ...p }) {
   return (
     <button type="button" {...p} disabled={disabled || loading}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${VARIAN[variant]} ${className}`}>
+      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-black focus-visible:ring-offset-2 active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 ${VARIAN[variant]} ${className}`}>
       {loading && <Loader2 className="size-4 animate-spin" />}
       {children}
     </button>
@@ -23,42 +24,44 @@ export function Button({ variant = 'primary', loading, className = '', children,
 }
 
 export const Field = ({ label, children }) => (
-  <label className="block space-y-1">
-    <span className="text-xs font-medium text-neutral-600">{label}</span>
+  <label className="block space-y-1.5">
+    <span className="block text-xs font-medium text-neutral-600">{label}</span>
     {children}
   </label>
 )
 
 export const Card = ({ className = '', children }) => (
-  <div className={`rounded-3xl border border-black/5 bg-[#F1F1EF] p-4 tabular-nums sm:p-5 ${className}`}>{children}</div>
+  <div className={`min-w-0 rounded-3xl border border-black/5 bg-surface p-4 tabular-nums sm:p-5 ${className}`}>{children}</div>
 )
 
 /* Satu aksen (kuning) + hitam/putih/abu. Makna status dibawa oleh teks, bukan warna tambahan. */
 const WARNA = {
-  green: 'border-[#FFC629] bg-[#FFC629] text-black',
+  green: 'border-brand bg-brand text-black',
   red: 'border-black bg-black text-white',
   amber: 'border-black/20 bg-white text-neutral-800',
   slate: 'border-transparent bg-black/5 text-neutral-700',
-  blue: 'border-[#FFC629] bg-[#FFF0B8] text-black',
+  blue: 'border-brand bg-brand-100 text-black',
 }
 export const Badge = ({ warna = 'slate', children }) => (
   <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums ${WARNA[warna]}`}>{children}</span>
 )
 
 export const Alert = ({ warna = 'red', children }) =>
-  children ? <div role="alert" className={`rounded-2xl border px-4 py-3 text-sm font-medium ${WARNA[warna]}`}>{children}</div> : null
+  children ? <div role="alert" className={`rounded-2xl border px-4 py-3 text-sm font-medium break-words ${WARNA[warna]}`}>{children}</div> : null
 
 export const Loading = () => (
-  <div className="flex justify-center p-10"><Loader2 className="size-6 animate-spin text-black" /></div>
+  <div className="flex justify-center p-10" role="status" aria-label="Memuat"><Loader2 className="size-6 animate-spin text-black" /></div>
 )
 
 export function Modal({ judul, onClose, children }) {
   return (
-    <div className="fixed inset-0 z-[2000] flex items-end justify-center bg-black/50 sm:items-center sm:p-4 print:hidden">
-      <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 tabular-nums sm:rounded-3xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold tracking-tight">{judul}</h2>
-          <button onClick={onClose} aria-label="Tutup" className="grid size-9 place-items-center rounded-full border border-black/10 hover:border-black"><X className="size-5" /></button>
+    <div className="fixed inset-0 z-[2000] flex items-end justify-center bg-black/50 backdrop-blur-[2px] sm:items-center sm:p-4 print:hidden"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={judul}
+        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] tabular-nums shadow-2xl sm:rounded-3xl sm:pb-5">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="min-w-0 text-lg font-semibold tracking-tight">{judul}</h2>
+          <button type="button" onClick={onClose} aria-label="Tutup" className="grid size-11 shrink-0 place-items-center rounded-full border border-black/10 hover:border-black"><X className="size-5" /></button>
         </div>
         {children}
       </div>
@@ -66,16 +69,29 @@ export function Modal({ judul, onClose, children }) {
   )
 }
 
+/* Meratakan <>...</> agar tiap <td> bisa diberi label kolom untuk tampilan kartu di HP */
+const ratakan = (nodes) => Children.toArray(nodes).flatMap((n) =>
+  isValidElement(n) && n.type === Fragment ? ratakan(n.props.children) : [n])
+
+/** Layar md+: tabel. Layar kecil: tiap baris jadi kartu (label kolom dari `kolom`). */
 export function Table({ kolom, children, kosong }) {
+  const baris = ratakan(children).map((tr) => {
+    if (!isValidElement(tr) || tr.type !== 'tr') return tr
+    const sel = ratakan(tr.props.children).map((td, i) =>
+      isValidElement(td) ? cloneElement(td, { 'data-label': kolom[i] ?? '' }) : td)
+    return cloneElement(tr, {}, sel)
+  })
   return (
-    <div className="overflow-x-auto rounded-3xl border border-black/5 bg-[#F1F1EF]">
-      <table className="w-full text-left text-sm tabular-nums">
-        <thead className="border-b border-black/10 text-xs text-neutral-500">
-          <tr>{kolom.map((k) => <th key={k} className="px-4 py-3 font-medium">{k}</th>)}</tr>
-        </thead>
-        <tbody className="divide-y divide-black/5 [&_td]:px-4 [&_td]:py-3 [&_td]:align-top">{children}</tbody>
-      </table>
-      {kosong && <p className="p-6 text-center text-sm text-neutral-500">Belum ada data.</p>}
+    <div className="overflow-hidden rounded-3xl border border-black/5 bg-surface">
+      <div className="overflow-x-auto">
+        <table className="rtable w-full text-left text-sm tabular-nums">
+          <thead className="border-b border-black/10 text-xs text-neutral-500">
+            <tr>{kolom.map((k, i) => <th key={`${k}-${i}`} className="font-medium">{k}</th>)}</tr>
+          </thead>
+          <tbody>{baris}</tbody>
+        </table>
+      </div>
+      {kosong && <p className="p-8 text-center text-sm text-neutral-500">Belum ada data.</p>}
     </div>
   )
 }
@@ -91,7 +107,7 @@ export function FotoLink({ path, label = 'Foto' }) {
   }
   return (
     <>
-      <button type="button" onClick={buka} className="inline-flex items-center gap-1 text-xs font-semibold text-black underline decoration-[#FFC629] decoration-2 underline-offset-4 print:hidden">
+      <button type="button" onClick={buka} className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-black underline decoration-brand decoration-2 underline-offset-4 print:hidden">
         <ImageIcon className="size-3.5" />{label}
       </button>
       {url && <Modal judul={label} onClose={() => setUrl(null)}><img src={url} alt={label} className="w-full rounded-2xl" /></Modal>}

@@ -31,8 +31,8 @@ function Form({ awal }) {
   }
   return (
     <Card className="mx-auto max-w-xl">
-      <form onSubmit={simpan} className="space-y-3">
-        <h1 className="text-lg font-bold">Lokasi Sekolah (untuk WFH)</h1>
+      <form onSubmit={simpan} className="space-y-4">
+        <h1 className="text-xl font-semibold tracking-tight">Lokasi Sekolah (untuk WFH)</h1>
         {pesan && <Alert warna={pesan[0]}>{pesan[1]}</Alert>}
         <Field label="Nama sekolah"><input required className={inputCls} value={form.nama_sekolah} onChange={set('nama_sekolah')} /></Field>
         <Field label="Zona waktu">

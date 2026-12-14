@@ -42,8 +42,8 @@ export default function Izin() {
 
   return (
     <Card>
-      <form onSubmit={kirim} className="space-y-3">
-        <h1 className="font-semibold">Pengajuan Izin / Sakit · {formatTanggal(hariIni)}</h1>
+      <form onSubmit={kirim} className="space-y-4">
+        <div><h1 className="text-xl font-semibold tracking-tight">Izin / Sakit</h1><p className="text-sm text-neutral-500">{formatTanggal(hariIni, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
         <Alert>{pesan}</Alert>
         <Field label="Jenis">
           <select className={inputCls} value={jenis} onChange={(e) => setJenis(e.target.value)}>
@@ -52,7 +52,7 @@ export default function Izin() {
         </Field>
         <Field label="Keterangan *"><textarea required rows={3} className={inputCls} value={keterangan} onChange={(e) => setKeterangan(e.target.value)} /></Field>
         <KameraInput file={foto} onChange={setFoto} label="Foto surat izin / dokter" capture="environment" harusBaru={false} />
-        <Button type="submit" className="w-full" loading={sibuk}>Kirim Pengajuan</Button>
+        <Button type="submit" className="w-full min-h-12" loading={sibuk}>Kirim Pengajuan</Button>
       </form>
     </Card>
   )

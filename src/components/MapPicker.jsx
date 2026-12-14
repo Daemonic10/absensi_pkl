@@ -46,14 +46,14 @@ export default function MapPicker({ value, onChange }) {
         </MapContainer>
       </div>
       <p className="text-xs text-neutral-500">Klik peta atau geser penanda untuk memilih titik.</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Field label="Latitude"><input required type="number" step="any" min="-90" max="90" className={inputCls} value={lat ?? ''} onChange={set('latitude')} /></Field>
         <Field label="Longitude"><input required type="number" step="any" min="-180" max="180" className={inputCls} value={lng ?? ''} onChange={set('longitude')} /></Field>
         <div className="col-span-2 sm:col-span-1">
           <Field label="Radius (m)"><input required type="number" min="10" className={inputCls} value={radius} onChange={set('radius_meter')} /></Field>
         </div>
       </div>
-      <Button variant="secondary" onClick={() => ambilPosisi().then((p) => pilih(p.lat, p.lng), (e) => setError(e.message))}>
+      <Button variant="secondary" className="w-full sm:w-auto" onClick={() => ambilPosisi().then((p) => pilih(p.lat, p.lng), (e) => setError(e.message))}>
         <LocateFixed className="size-4" />Pakai lokasi saya
       </Button>
       {error && <p className="rounded-xl bg-black px-3 py-2 text-xs font-medium text-white">{error}</p>}

@@ -70,9 +70,9 @@ export default function Akun({ role }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-lg font-bold">{siswa ? 'Siswa' : 'Guru Pembimbing'} ({data.users.length})</h1>
-        <input placeholder="Cari..." className={`${inputCls} !w-48`} value={cari} onChange={(e) => setCari(e.target.value)} />
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <h1 className="mr-auto text-xl font-semibold tracking-tight">{siswa ? 'Siswa' : 'Guru Pembimbing'} ({data.users.length})</h1>
+        <input placeholder="Cari..." type="search" aria-label="Cari" className={`${inputCls} order-last !w-full sm:order-none sm:!w-60`} value={cari} onChange={(e) => setCari(e.target.value)} />
         <Button onClick={() => buka()}><Plus className="size-4" />Tambah</Button>
       </div>
       <Table kolom={siswa ? ['Nama', 'Kelas / Jurusan', 'Penempatan', 'Pembimbing', 'Periode', ''] : ['Nama', 'Username', 'NIP', 'Email', '']} kosong={!tampil.length}>
@@ -80,7 +80,7 @@ export default function Akun({ role }) {
           const p = data.penempatan.get(u.id)
           return (
             <tr key={u.id}>
-              <td><div className="font-medium">{u.nama}</div>{siswa && <div className="text-xs text-slate-500">{u.username} · {u.nomor_induk}</div>}</td>
+              <td><div className="font-medium">{u.nama}</div>{siswa && <div className="text-xs text-neutral-500">{u.username} · {u.nomor_induk}</div>}</td>
               {siswa ? (
                 <>
                   <td>{u.kelas} {u.jurusan}</td>
@@ -99,7 +99,7 @@ export default function Akun({ role }) {
       </Table>
       {form && (
         <Modal judul={`${form.id ? 'Ubah' : 'Tambah'} ${siswa ? 'siswa' : 'guru'}`} onClose={() => setForm(null)}>
-          <form onSubmit={simpan} className="space-y-3">
+          <form onSubmit={simpan} className="space-y-4">
             <Alert>{pesan}</Alert>
             {input('nama', 'Nama lengkap', { required: true })}
             {input('username', 'Username', { required: true, autoCapitalize: 'none' })}
@@ -108,10 +108,10 @@ export default function Akun({ role }) {
             {input('nomor_induk', siswa ? 'NIS' : 'NIP')}
             {siswa && (
               <>
-                <div className="grid grid-cols-2 gap-2">{input('kelas', 'Kelas')}{input('jurusan', 'Jurusan')}</div>
+                <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">{input('kelas', 'Kelas')}{input('jurusan', 'Jurusan')}</div>
                 {pilih('industri_id', 'Industri', data.industri, 'nama_industri')}
                 {pilih('guru_id', 'Guru pembimbing', data.guru, 'nama')}
-                <div className="grid grid-cols-2 gap-2">{input('tgl_mulai', 'Mulai PKL', { type: 'date' })}{input('tgl_selesai', 'Selesai PKL', { type: 'date' })}</div>
+                <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">{input('tgl_mulai', 'Mulai PKL', { type: 'date' })}{input('tgl_selesai', 'Selesai PKL', { type: 'date' })}</div>
               </>
             )}
             <Button type="submit" className="w-full" loading={sibuk}>Simpan</Button>

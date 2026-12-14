@@ -1,6 +1,51 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
-@page { size: A4 landscape; margin: 12mm; }
-@media print {
-  body { background: #fff; }
+/* ── Design tokens: ganti warna merek cukup di sini ─────────────── */
+@theme {
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --color-brand: #FFC629;       /* aksen utama (screenshot: ganti ke #E4FF2E untuk lime) */
+  --color-brand-600: #F2B800;   /* hover */
+  --color-brand-100: #FFF0B8;   /* tint lembut */
+  --color-ink: #111110;
+  --color-canvas: #F6F6F4;      /* latar halaman */
+  --color-surface: #F1F1EF;     /* kartu */
+  --radius-card: 1.5rem;
 }
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-width: 320px;
+  overflow-x: hidden;           /* cegah geser horizontal di HP */
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-tap-highlight-color: transparent;
+}
+img, svg, video { max-width: 100%; }
+:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* ── Tabel responsif: di HP tiap baris menjadi kartu ─────────────── */
+.rtable td, .rtable th { padding: .75rem 1rem; vertical-align: top; }
+.rtable tbody tr + tr { border-top: 1px solid rgb(0 0 0 / .05); }
+.rtable tbody tr:hover { background: rgb(255 255 255 / .55); }
+@media (max-width: 767px) {
+  .rtable { display: block; }
+  .rtable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .rtable tbody, .rtable tr { display: block; }
+  .rtable tbody tr { padding: .75rem 1rem; }
+  .rtable td { display: flex; justify-content: space-between; gap: 1rem; padding: .375rem 0; text-align: right; min-width: 0; }
+  .rtable td > * { min-width: 0; }
+  .rtable td::before { content: attr(data-label); flex: none; max-width: 40%; text-align: left; font-size: .75rem; color: #737373; padding-top: .125rem; }
+  .rtable td[data-label=""]::before { display: none; }
+  .rtable td:first-child { display: block; text-align: left; font-size: 1rem; padding-top: 0; }
+  .rtable td:first-child::before { display: none; }
+  .rtable td:last-child[data-label=""] { justify-content: flex-start; padding-top: .75rem; }
+}
+
+@page { size: A4 landscape; margin: 12mm; }
+@media print { body { background: #fff; } }

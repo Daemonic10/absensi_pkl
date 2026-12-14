@@ -44,15 +44,15 @@ export default function Monitoring() {
 
   return (
     <div className="space-y-3">
-      <h1 className="text-lg font-bold">Kehadiran {formatTanggal(hariIni, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+      <h1 className="text-xl font-semibold tracking-tight">Kehadiran {formatTanggal(hariIni, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
       <Alert>{error}</Alert>
       {peringatan > 0 && (
         <Alert><AlertTriangle className="mr-1 inline size-4" />{peringatan} siswa belum absen masuk sampai lewat pukul {BATAS_MASUK}.</Alert>
       )}
       <Table kolom={['Siswa', 'Industri', 'Status', 'Masuk', 'Pulang', 'Jurnal']} kosong={!baris.length}>
         {baris.map(({ p, a, aktif, belum, telat }) => (
-          <tr key={p.id} className={telat ? 'bg-red-50' : ''}>
-            <td className="font-medium">{p.siswa.nama}<div className="text-xs font-normal text-slate-500">{p.siswa.kelas}</div></td>
+          <tr key={p.id} className={telat ? 'bg-brand-100/60' : ''}>
+            <td className="font-medium">{p.siswa.nama}<div className="text-xs font-normal text-neutral-500">{p.siswa.kelas}</div></td>
             <td>{p.industri?.nama_industri || '-'}</td>
             <td>
               {belum ? <Badge warna={telat ? 'red' : 'slate'}>{telat && <AlertTriangle className="size-3" />}Belum absen</Badge>

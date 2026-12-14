@@ -37,7 +37,7 @@ export default function Industri() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h1 className="text-lg font-bold">Industri / DUDI</h1>
+        <h1 className="text-xl font-semibold tracking-tight">Industri / DUDI</h1>
         <Button onClick={() => { setPesan(''); setForm(KOSONG) }}><Plus className="size-4" />Tambah</Button>
       </div>
       <Alert>{error}</Alert>
@@ -57,18 +57,22 @@ export default function Industri() {
       </Table>
       {form && (
         <Modal judul={form.id ? 'Ubah industri' : 'Tambah industri'} onClose={() => setForm(null)}>
-          <form onSubmit={simpan} className="space-y-3">
+          <form onSubmit={simpan} className="space-y-4">
             <Alert>{pesan}</Alert>
             <Field label="Nama industri"><input required className={inputCls} value={form.nama_industri} onChange={set('nama_industri')} /></Field>
             <Field label="Alamat"><textarea className={inputCls} value={form.alamat} onChange={set('alamat')} /></Field>
             <MapPicker value={form} onChange={setForm} />
-            <div className="flex flex-wrap gap-2">
-              {NAMA_HARI.map((n, i) => (
-                <label key={n} className="flex items-center gap-1 text-sm">
-                  <input type="checkbox" checked={form.hari_kerja.includes(i + 1)} onChange={() => toggleHari(i + 1)} />{n}
-                </label>
-              ))}
-            </div>
+            <fieldset>
+              <legend className="mb-1.5 text-xs font-medium text-neutral-600">Hari kerja</legend>
+              <div className="flex flex-wrap gap-2">
+                {NAMA_HARI.map((n, i) => (
+                  <label key={n} className="relative">
+                    <input type="checkbox" className="peer sr-only" checked={form.hari_kerja.includes(i + 1)} onChange={() => toggleHari(i + 1)} />
+                    <span className="grid min-h-11 min-w-11 cursor-pointer place-items-center rounded-full border border-black/10 bg-white px-3 text-sm font-medium transition-colors hover:border-black peer-checked:border-brand peer-checked:bg-brand peer-focus-visible:ring-2 peer-focus-visible:ring-black">{n}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <Button type="submit" className="w-full" loading={sibuk}>Simpan</Button>
           </form>
         </Modal>

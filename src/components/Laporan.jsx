@@ -54,19 +54,19 @@ export default function Laporan() {
 
   return (
     <div className="space-y-4">
-      <section className="flex flex-wrap items-end justify-between gap-4 rounded-3xl bg-[#FFC629] p-5 text-black sm:p-6 print:hidden">
+      <section className="flex flex-wrap items-end justify-between gap-4 rounded-3xl bg-brand p-5 text-black sm:p-6 print:hidden">
         <div>
           <p className="text-xs font-medium text-black/60">Periode</p>
           <h1 className="text-3xl font-semibold leading-[1.1] tracking-tight sm:text-4xl">Laporan<br />Absensi</h1>
           <p className="mt-2 text-sm text-black/70">{formatTanggal(dari)} s.d. {formatTanggal(sampai)}</p>
         </div>
-        <Button variant="dark" onClick={() => window.print()} disabled={loading || !tampil.length}>
+        <Button variant="dark" className="w-full sm:w-auto" onClick={() => window.print()} disabled={loading || !tampil.length}>
           <Printer className="size-4" />Cetak / Simpan PDF
         </Button>
       </section>
 
-      <Card className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 print:hidden">
-        <div className="col-span-2 sm:col-span-1">
+      <Card className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 print:hidden">
+        <div className="min-[420px]:col-span-2 sm:col-span-1">
           <Field label="Pilih minggu (tanggal apa saja)"><input type="date" className={inputCls} value={dari} onChange={pilihMinggu} /></Field>
         </div>
         <Field label="Dari"><input type="date" className={inputCls} value={dari} onChange={(e) => e.target.value && setDari(e.target.value)} /></Field>
@@ -78,7 +78,7 @@ export default function Laporan() {
 
       <dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-4 print:hidden">
         {Object.entries(jumlah).map(([k, v]) => (
-          <div key={k} className="rounded-3xl border border-black/5 bg-[#F1F1EF] p-4">
+          <div key={k} className="rounded-3xl border border-black/5 bg-surface p-4">
             <dt className="text-xs text-neutral-600">{k}</dt>
             <dd className="mt-2 text-4xl font-semibold leading-none tracking-tight">{v}</dd>
           </div>
@@ -91,7 +91,7 @@ export default function Laporan() {
           {/* HP: daftar kartu */}
           <ul className="grid gap-3 md:hidden print:hidden">
             {tampil.map((r) => (
-              <li key={r.id} className="space-y-3 rounded-3xl border border-black/5 bg-[#F1F1EF] p-4">
+              <li key={r.id} className="space-y-3 rounded-3xl border border-black/5 bg-surface p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{r.nama_siswa}</p>
@@ -124,7 +124,7 @@ export default function Laporan() {
                 </div>
               </li>
             ))}
-            {!tampil.length && <li className="rounded-3xl border border-black/5 bg-[#F1F1EF] p-6 text-center text-sm text-neutral-500">Belum ada data.</li>}
+            {!tampil.length && <li className="rounded-3xl border border-black/5 bg-surface p-6 text-center text-sm text-neutral-500">Belum ada data.</li>}
           </ul>
 
           {/* Layar md ke atas: tabel */}
