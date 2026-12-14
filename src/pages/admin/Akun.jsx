@@ -8,6 +8,13 @@ import { Alert, Button, Field, Loading, Modal, Table, inputCls } from '../../com
 const KOSONG = { nama: '', username: '', email: '', password: '', nomor_induk: '', kelas: '', jurusan: '',
   guru_id: '', industri_id: '', tgl_mulai: '', tgl_selesai: '' }
 
+const KELAS = 'XII'
+const JURUSAN = [
+  ['RPL', 'REKAYASA PERANGKAT LUNAK (RPL)'],
+  ['TKJ', 'TEKNIK KOMPUTER JARINGAN (TKJ)'],
+  ['BC', 'BROADCASTING (BC)'],
+]
+
 /** CRUD akun Guru Pembimbing atau Siswa (+ penempatan PKL untuk siswa). */
 export default function Akun({ role }) {
   const siswa = role === 'siswa'
@@ -28,10 +35,11 @@ export default function Akun({ role }) {
 
   const buka = (u) => {
     setPesan('')
-    if (!u) return setForm(KOSONG)
+    if (!u) return setForm({ ...KOSONG, kelas: siswa ? KELAS : '' })
     const p = data.penempatan.get(u.id) || {}
     const nilai = { ...KOSONG }
     for (const k of Object.keys(KOSONG)) nilai[k] = u[k] ?? p[k] ?? ''
+    if (siswa) nilai.kelas = KELAS // kelas selalu XII
     setForm({ ...nilai, id: u.id })
   }
   const simpan = async (e) => {
@@ -64,6 +72,17 @@ export default function Akun({ role }) {
       <select className={inputCls} value={form[k]} onChange={set(k)}>
         <option value="">- belum ditentukan -</option>
         {list.map((x) => <option key={x.id} value={x.id}>{x[teks]}</option>)}
+      </select>
+    </Field>
+  )
+
+  // dropdown dengan opsi tetap; nilai lama di luar daftar tetap tampil agar tidak hilang diam-diam
+  const pilihTetap = (k, label, opsi, wajib = false) => (
+    <Field label={label}>
+      <select className={inputCls} value={form[k]} onChange={set(k)} required={wajib}>
+        {wajib && <option value="">- pilih jurusan -</option>}
+        {form[k] && !opsi.some(([v]) => v === form[k]) && <option value={form[k]}>{form[k]}</option>}
+        {opsi.map(([v, teks]) => <option key={v} value={v}>{teks}</option>)}
       </select>
     </Field>
   )
@@ -108,7 +127,7 @@ export default function Akun({ role }) {
             {input('nomor_induk', siswa ? 'NIS' : 'NIP')}
             {siswa && (
               <>
-                <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">{input('kelas', 'Kelas')}{input('jurusan', 'Jurusan')}</div>
+                <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">{pilihTetap('kelas', 'Kelas', [[KELAS, KELAS]])}{pilihTetap('jurusan', 'Jurusan', JURUSAN, true)}</div>
                 {pilih('industri_id', 'Industri', data.industri, 'nama_industri')}
                 {pilih('guru_id', 'Guru pembimbing', data.guru, 'nama')}
                 <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">{input('tgl_mulai', 'Mulai PKL', { type: 'date' })}{input('tgl_selesai', 'Selesai PKL', { type: 'date' })}</div>
