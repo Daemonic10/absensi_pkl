@@ -8,16 +8,50 @@ import { Alert, Button, Field, Loading, Modal, Table, inputCls } from '../../com
 
 const KOSONG = { nama_industri: '', alamat: '', latitude: '', longitude: '', radius_meter: 100, hari_kerja: [1, 2, 3, 4, 5] }
 
-/** Cari koordinat dari alamat (OpenStreetMap Nominatim). Bila alamat lengkap tak ditemukan, coba lagi tanpa bagian depannya. */
+const tunda = (ms, signal) => new Promise((ok, gagal) => {
+  const t = setTimeout(ok, ms)
+  signal.addEventListener('abort', () => { clearTimeout(t); gagal(new DOMException('Dibatalkan', 'AbortError')) })
+})
+
+/** Alamat gaya Google Maps -> beberapa kandidat kueri yang lebih mudah dikenali geocoder. */
+function kandidatKueri(alamat) {
+  const mentah = alamat.split(',').map((x) => x.trim()).filter(Boolean)
+  const seg = mentah
+    .filter((x) => !/^(RT|RW)[\s.]*\d/i.test(x))
+    .map((x) => x
+      .replace(/\b(Level|Lantai|Lt\.?|Unit|Blok)\s*[\w-]+/gi, '')
+      .replace(/\bNo\.?\s*\d+\w*/gi, '')
+      .replace(/^(Kecamatan|Kec\.?|Kelurahan|Kel\.?|Kota Administrasi|Kota|Kabupaten|Kab\.?)\s+/i, '')
+      .replace(/\b\d{5}\b/, '')
+      .replace(/Daerah Khusus Ibu ?kota Jakarta/i, 'DKI Jakarta')
+      .replace(/\s+/g, ' ').trim())
+    .filter((x) => x && !/^kawasan$/i.test(x))
+  const kota = seg.slice(-2).join(', ')
+  const k = []
+  if (seg.length > 3) {
+    k.push(`${seg[0]}, ${kota}`)                                       // nama gedung + kota
+    k.push(`${seg[1].replace(/\s+/g, ' ')}, ${kota}`)                   // jalan + kota
+  }
+  k.push(seg.join(', '))                                                // alamat yang sudah dibersihkan
+  if (mentah.length > 2) k.push(mentah.slice(1).join(', '))             // tanpa nama gedung
+  return [...new Set(k.filter(Boolean))].slice(0, 4)
+}
+
+/** Cari koordinat: Nominatim (maks. 1 permintaan/detik), cadangan Photon. Hasil: {lat, lng} atau null. */
 async function cariKoordinat(alamat, signal) {
-  const bagian = alamat.split(',').map((x) => x.trim()).filter(Boolean)
-  for (let i = 0; i < Math.min(bagian.length, 3); i++) {
-    const q = bagian.slice(i).join(', ')
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=id&accept-language=id&q=${encodeURIComponent(q)}`, { signal })
+  const daftar = kandidatKueri(alamat)
+  for (let i = 0; i < daftar.length; i++) {
+    if (i) await tunda(1100, signal)
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=id&accept-language=id&q=${encodeURIComponent(daftar[i])}`, { signal })
     if (!res.ok) throw new Error('Layanan pencarian lokasi sedang tidak tersedia')
     const [hasil] = await res.json()
     if (hasil) return { lat: +(+hasil.lat).toFixed(7), lng: +(+hasil.lon).toFixed(7) }
   }
+  try { // cadangan: lebih toleran pada alamat berantakan; dibatasi ke wilayah Indonesia
+    const res = await fetch(`https://photon.komoot.io/api/?limit=1&bbox=95,-11.5,141.5,6.5&q=${encodeURIComponent(daftar[0] || alamat)}`, { signal })
+    const f = res.ok ? (await res.json()).features?.[0] : null
+    if (f) return { lat: +f.geometry.coordinates[1].toFixed(7), lng: +f.geometry.coordinates[0].toFixed(7) }
+  } catch (err) { if (err.name === 'AbortError') throw err }
   return null
 }
 
@@ -29,6 +63,8 @@ export default function Industri() {
   const [cariAlamat, setCariAlamat] = useState(null) // null | 'cari' | 'tidak ada' | pesan galat
   const timer = useRef(null)
   const batal = useRef(null)
+  const sebelumAuto = useRef(null) // titik sebelum pencarian otomatis pertama
+  const terakhirAuto = useRef(null) // titik hasil pencarian otomatis terakhir
   const hentikanCari = () => { clearTimeout(timer.current); batal.current?.abort() }
   useEffect(() => hentikanCari, [])
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
@@ -37,20 +73,33 @@ export default function Industri() {
     const alamat = e.target.value
     setForm((f) => ({ ...f, alamat }))
     hentikanCari()
-    if (alamat.trim().length < 5) return setCariAlamat(null)
+    if (alamat.trim().length < 8) return setCariAlamat(null)
     setCariAlamat('cari')
     timer.current = setTimeout(async () => {
       const ctrl = new AbortController()
       batal.current = ctrl
       try {
         const p = await cariKoordinat(alamat, ctrl.signal)
-        if (!p) return setCariAlamat('tidak ada')
-        setForm((f) => ({ ...f, latitude: p.lat, longitude: p.lng }))
+        if (!p) {
+          // buang titik sisa dari ketikan setengah jadi, kembalikan ke titik semula (kecuali sudah digeser manual)
+          setForm((f) => {
+            const t = terakhirAuto.current, a = sebelumAuto.current
+            if (!t || !a || +f.latitude !== t.lat || +f.longitude !== t.lng) return f
+            terakhirAuto.current = null
+            return { ...f, latitude: a.latitude, longitude: a.longitude }
+          })
+          return setCariAlamat('tidak ada')
+        }
+        setForm((f) => {
+          if (!sebelumAuto.current) sebelumAuto.current = { latitude: f.latitude, longitude: f.longitude }
+          terakhirAuto.current = p
+          return { ...f, latitude: p.lat, longitude: p.lng }
+        })
         setCariAlamat(null)
       } catch (err) { if (err.name !== 'AbortError') setCariAlamat(err.message) }
     }, 1000)
   }
-  const tutupForm = () => { hentikanCari(); setCariAlamat(null); setForm(null) }
+  const tutupForm = () => { hentikanCari(); sebelumAuto.current = terakhirAuto.current = null; setCariAlamat(null); setForm(null) }
   const toggleHari = (h) => setForm({ ...form, hari_kerja: form.hari_kerja.includes(h) ? form.hari_kerja.filter((x) => x !== h) : [...form.hari_kerja, h].sort() })
 
   const simpan = async (e) => {
@@ -101,7 +150,7 @@ export default function Industri() {
               <Field label="Alamat"><textarea rows={3} className={inputCls} value={form.alamat} onChange={ubahAlamat} placeholder="Contoh: Jl. Sudirman No. 10, Kota Bandung" /></Field>
               <p className="flex min-h-5 items-center gap-1.5 text-xs text-neutral-500" aria-live="polite">
                 {cariAlamat === 'cari' && <><Loader2 className="size-3.5 animate-spin" />Mencari titik lokasi…</>}
-                {cariAlamat === 'tidak ada' && 'Alamat tidak ditemukan. Tulis lebih umum (jalan, kota) atau geser titik di peta.'}
+                {cariAlamat === 'tidak ada' && 'Alamat tidak ditemukan. Coba tulis nama gedung/jalan dan kotanya saja, atau klik peta untuk menaruh titik.'}
                 {cariAlamat && cariAlamat !== 'cari' && cariAlamat !== 'tidak ada' && cariAlamat}
                 {!cariAlamat && 'Titik di peta menyesuaikan alamat. Anda tetap bisa menggesernya manual.'}
               </p>
