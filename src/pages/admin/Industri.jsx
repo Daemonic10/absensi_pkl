@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { ambil, useData } from '../../lib/data'
 import { NAMA_HARI } from '../../lib/date'
@@ -7,6 +7,16 @@ import MapPicker from '../../components/MapPicker'
 import { Alert, Button, Field, Loading, Modal, Table, inputCls } from '../../components/ui'
 
 const KOSONG = { nama_industri: '', alamat: '', latitude: '', longitude: '', radius_meter: 100, hari_kerja: [1, 2, 3, 4, 5] }
+
+/** Kenali "-6.2297, 106.8261" atau link Google Maps (@lat,lng / !3dlat!4dlng / q=lat,lng). */
+function parseKoordinat(teks) {
+  const t = teks.trim()
+  const m = t.match(/^(-?\d{1,3}\.\d+)\s*[,\s]\s*(-?\d{1,3}\.\d+)$/)
+    || (/^https?:\/\//.test(t) && (t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || t.match(/[?&](?:q|ll|query)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/)))
+  if (!m) return null
+  const lat = +m[1], lng = +m[2]
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat: +lat.toFixed(7), lng: +lng.toFixed(7) } : null
+}
 
 const tunda = (ms, signal) => new Promise((ok, gagal) => {
   const t = setTimeout(ok, ms)
@@ -45,6 +55,7 @@ async function cariKoordinat(alamat, signal) {
     const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=id&accept-language=id&q=${encodeURIComponent(daftar[i])}`, { signal })
     if (!res.ok) throw new Error('Layanan pencarian lokasi sedang tidak tersedia')
     const [hasil] = await res.json()
+    console.debug('[geocode] Nominatim', daftar[i], '->', hasil ? `${hasil.lat},${hasil.lon}` : 'tidak ada')
     if (hasil) return { lat: +(+hasil.lat).toFixed(7), lng: +(+hasil.lon).toFixed(7) }
   }
   try { // cadangan: lebih toleran pada alamat berantakan; dibatasi ke wilayah Indonesia
@@ -68,11 +79,14 @@ export default function Industri() {
   const hentikanCari = () => { clearTimeout(timer.current); batal.current?.abort() }
   useEffect(() => hentikanCari, [])
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
-  // Titik peta mengikuti alamat yang diketik: tunggu 1 detik setelah berhenti mengetik (batas wajar Nominatim)
-  const ubahAlamat = (e) => {
-    const alamat = e.target.value
-    setForm((f) => ({ ...f, alamat }))
+  // Titik peta mengikuti alamat: otomatis 1 detik setelah berhenti mengetik, atau langsung lewat tombol "Cari lokasi"
+  const cari = (alamat, jeda) => {
     hentikanCari()
+    const manual = parseKoordinat(alamat) // "lat, lng" atau link Google Maps: tanpa jaringan
+    if (manual) {
+      setForm((f) => ({ ...f, latitude: manual.lat, longitude: manual.lng }))
+      return setCariAlamat('koordinat')
+    }
     if (alamat.trim().length < 8) return setCariAlamat(null)
     setCariAlamat('cari')
     timer.current = setTimeout(async () => {
@@ -96,8 +110,19 @@ export default function Industri() {
           return { ...f, latitude: p.lat, longitude: p.lng }
         })
         setCariAlamat(null)
-      } catch (err) { if (err.name !== 'AbortError') setCariAlamat(err.message) }
-    }, 1000)
+      } catch (err) {
+        if (err.name === 'AbortError') return
+        console.error('Pencarian lokasi gagal:', err)
+        setCariAlamat(err instanceof TypeError
+          ? 'Tidak bisa terhubung ke layanan peta (internet terputus atau diblokir ad-blocker/VPN). Coba lagi, atau tempel koordinat dari Google Maps.'
+          : err.message)
+      }
+    }, jeda)
+  }
+  const ubahAlamat = (e) => {
+    const alamat = e.target.value
+    setForm((f) => ({ ...f, alamat }))
+    cari(alamat, 1000)
   }
   const tutupForm = () => { hentikanCari(); sebelumAuto.current = terakhirAuto.current = null; setCariAlamat(null); setForm(null) }
   const toggleHari = (h) => setForm({ ...form, hari_kerja: form.hari_kerja.includes(h) ? form.hari_kerja.filter((x) => x !== h) : [...form.hari_kerja, h].sort() })
@@ -148,12 +173,18 @@ export default function Industri() {
             <Field label="Nama industri"><input required className={inputCls} value={form.nama_industri} onChange={set('nama_industri')} /></Field>
             <div className="space-y-1.5">
               <Field label="Alamat"><textarea rows={3} className={inputCls} value={form.alamat} onChange={ubahAlamat} placeholder="Contoh: Jl. Sudirman No. 10, Kota Bandung" /></Field>
-              <p className="flex min-h-5 items-center gap-1.5 text-xs text-neutral-500" aria-live="polite">
-                {cariAlamat === 'cari' && <><Loader2 className="size-3.5 animate-spin" />Mencari titik lokasi…</>}
-                {cariAlamat === 'tidak ada' && 'Alamat tidak ditemukan. Coba tulis nama gedung/jalan dan kotanya saja, atau klik peta untuk menaruh titik.'}
-                {cariAlamat && cariAlamat !== 'cari' && cariAlamat !== 'tidak ada' && cariAlamat}
-                {!cariAlamat && 'Titik di peta menyesuaikan alamat. Anda tetap bisa menggesernya manual.'}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex min-h-5 min-w-0 flex-1 items-center gap-1.5 text-xs text-neutral-500" aria-live="polite">
+                  {cariAlamat === 'cari' && <><Loader2 className="size-3.5 shrink-0 animate-spin" />Mencari titik lokasi…</>}
+                  {cariAlamat === 'koordinat' && 'Koordinat dikenali, titik dipindahkan.'}
+                  {cariAlamat === 'tidak ada' && 'Alamat tidak ditemukan di peta. Coba nama gedung/jalan dan kotanya saja, atau tempel koordinat / link dari Google Maps, atau klik peta.'}
+                  {cariAlamat && !['cari', 'koordinat', 'tidak ada'].includes(cariAlamat) && cariAlamat}
+                  {!cariAlamat && 'Titik menyesuaikan alamat. Bisa juga tempel koordinat atau link Google Maps di kolom ini.'}
+                </p>
+                <Button variant="secondary" className="min-h-11 shrink-0" disabled={cariAlamat === 'cari' || (form.alamat || '').trim().length < 8} onClick={() => cari(form.alamat, 0)}>
+                  <Search className="size-4" />Cari lokasi
+                </Button>
+              </div>
             </div>
             <MapPicker value={form} onChange={setForm} />
             <fieldset>
