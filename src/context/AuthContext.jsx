@@ -1,0 +1,38 @@
+import { createContext, useContext, useEffect, useState } from 'react'
+import { supabase } from '../lib/supabaseClient'
+import { ambil } from '../lib/data'
+
+const Ctx = createContext(null)
+export const useAuth = () => useContext(Ctx)
+
+export function AuthProvider({ children }) {
+  const [userId, setUserId] = useState(undefined) // undefined = belum dicek
+  const [akun, setAkun] = useState({ profil: null, tz: 'Asia/Jakarta', error: null, untuk: null })
+
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setUserId(s?.user.id ?? null))
+    return () => data.subscription.unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    if (!userId) return
+    Promise.all([
+      ambil(supabase.from('users').select('*').eq('id', userId).single()),
+      ambil(supabase.from('pengaturan_sekolah').select('zona_waktu').single()),
+    ]).then(
+      ([profil, s]) => setAkun({ profil, tz: s.zona_waktu, error: null, untuk: userId }),
+      (e) => setAkun((a) => ({ ...a, profil: null, error: e.message, untuk: userId })),
+    )
+  }, [userId])
+
+  const loading = userId === undefined || (userId !== null && akun.untuk !== userId)
+  const value = {
+    loading,
+    profil: userId && !loading ? akun.profil : null,
+    error: userId ? akun.error : null,
+    tz: akun.tz,
+    setTz: (tz) => setAkun((a) => ({ ...a, tz })),
+    logout: () => supabase.auth.signOut(),
+  }
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}
