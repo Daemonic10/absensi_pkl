@@ -3,8 +3,9 @@ import { Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { ambil, useData } from '../../lib/data'
 import { NAMA_HARI } from '../../lib/date'
+import { hitungJarak } from '../../lib/haversine'
 import MapPicker from '../../components/MapPicker'
-import { Alert, Button, Field, Loading, Modal, Table, inputCls } from '../../components/ui'
+import { Alert, Button, Field, JumlahData, KotakCari, Loading, Modal, Table, cocok, inputCls } from '../../components/ui'
 
 const KOSONG = { nama_industri: '', alamat: '', latitude: '', longitude: '', radius_meter: 100, hari_kerja: [1, 2, 3, 4, 5] }
 
@@ -16,6 +17,15 @@ function parseKoordinat(teks) {
   if (!m) return null
   const lat = +m[1], lng = +m[2]
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat: +lat.toFixed(7), lng: +lng.toFixed(7) } : null
+}
+
+/** Radius absen dari luas lokasi hasil pencarian: jarak titik ke sudut kotak batas, dibulatkan 10 m, dibatasi 100-500 m. */
+function hitungRadius(lat, lng, bbox) {
+  if (!bbox || bbox.some((x) => !Number.isFinite(x))) return { radius: 100, kasar: false }
+  const [s, n, w, e] = bbox
+  const jauh = Math.max(...[[s, w], [s, e], [n, w], [n, e]].map(([a, b]) => hitungJarak(lat, lng, a, b)))
+  if (jauh > 1000) return { radius: 100, kasar: true } // hasil hanya tingkat jalan/wilayah: jangan buat radius raksasa
+  return { radius: Math.min(500, Math.max(100, Math.ceil(jauh / 10) * 10)), kasar: false }
 }
 
 const tunda = (ms, signal) => new Promise((ok, gagal) => {
@@ -47,7 +57,7 @@ function kandidatKueri(alamat) {
   return [...new Set(k.filter(Boolean))].slice(0, 4)
 }
 
-/** Cari koordinat: Nominatim (maks. 1 permintaan/detik), cadangan Photon. Hasil: {lat, lng} atau null. */
+/** Cari koordinat: Nominatim (maks. 1 permintaan/detik), cadangan Photon. Hasil: {lat, lng, radius, kasar} atau null. */
 async function cariKoordinat(alamat, signal) {
   const daftar = kandidatKueri(alamat)
   for (let i = 0; i < daftar.length; i++) {
@@ -56,12 +66,19 @@ async function cariKoordinat(alamat, signal) {
     if (!res.ok) throw new Error('Layanan pencarian lokasi sedang tidak tersedia')
     const [hasil] = await res.json()
     console.debug('[geocode] Nominatim', daftar[i], '->', hasil ? `${hasil.lat},${hasil.lon}` : 'tidak ada')
-    if (hasil) return { lat: +(+hasil.lat).toFixed(7), lng: +(+hasil.lon).toFixed(7) }
+    if (hasil) {
+      const lat = +(+hasil.lat).toFixed(7), lng = +(+hasil.lon).toFixed(7)
+      return { lat, lng, ...hitungRadius(lat, lng, hasil.boundingbox?.map(Number)) } // boundingbox: [selatan, utara, barat, timur]
+    }
   }
   try { // cadangan: lebih toleran pada alamat berantakan; dibatasi ke wilayah Indonesia
     const res = await fetch(`https://photon.komoot.io/api/?limit=1&bbox=95,-11.5,141.5,6.5&q=${encodeURIComponent(daftar[0] || alamat)}`, { signal })
     const f = res.ok ? (await res.json()).features?.[0] : null
-    if (f) return { lat: +f.geometry.coordinates[1].toFixed(7), lng: +f.geometry.coordinates[0].toFixed(7) }
+    if (f) {
+      const lat = +f.geometry.coordinates[1].toFixed(7), lng = +f.geometry.coordinates[0].toFixed(7)
+      const x = f.properties?.extent // Photon: [baratLon, utaraLat, timurLon, selatanLat]
+      return { lat, lng, ...hitungRadius(lat, lng, x && [x[3], x[1], x[0], x[2]]) }
+    }
   } catch (err) { if (err.name === 'AbortError') throw err }
   return null
 }
@@ -70,10 +87,13 @@ export default function Industri() {
   const { data, error, loading, muat } = useData(() => ambil(supabase.from('industri').select('*').order('nama_industri')))
   const [form, setForm] = useState(null)
   const [pesan, setPesan] = useState('')
+  const [cariIndustri, setCariIndustri] = useState('')
   const [sibuk, setSibuk] = useState(false)
   const [cariAlamat, setCariAlamat] = useState(null) // null | 'cari' | 'tidak ada' | pesan galat
   const timer = useRef(null)
   const batal = useRef(null)
+  const radiusManual = useRef(false) // true bila radius diisi/diubah tangan (atau data lama): jangan ditimpa otomatis
+  const [infoRadius, setInfoRadius] = useState(null) // null | { radius, kasar }
   const sebelumAuto = useRef(null) // titik sebelum pencarian otomatis pertama
   const terakhirAuto = useRef(null) // titik hasil pencarian otomatis terakhir
   const hentikanCari = () => { clearTimeout(timer.current); batal.current?.abort() }
@@ -85,6 +105,7 @@ export default function Industri() {
     const manual = parseKoordinat(alamat) // "lat, lng" atau link Google Maps: tanpa jaringan
     if (manual) {
       setForm((f) => ({ ...f, latitude: manual.lat, longitude: manual.lng }))
+      setInfoRadius(null)
       return setCariAlamat('koordinat')
     }
     if (alamat.trim().length < 8) return setCariAlamat(null)
@@ -100,15 +121,18 @@ export default function Industri() {
             const t = terakhirAuto.current, a = sebelumAuto.current
             if (!t || !a || +f.latitude !== t.lat || +f.longitude !== t.lng) return f
             terakhirAuto.current = null
-            return { ...f, latitude: a.latitude, longitude: a.longitude }
+            return { ...f, latitude: a.latitude, longitude: a.longitude, ...(!radiusManual.current && +f.radius_meter === t.radius && { radius_meter: a.radius_meter }) }
           })
+          setInfoRadius(null)
           return setCariAlamat('tidak ada')
         }
+        const ikutiRadius = !radiusManual.current
         setForm((f) => {
-          if (!sebelumAuto.current) sebelumAuto.current = { latitude: f.latitude, longitude: f.longitude }
+          if (!sebelumAuto.current) sebelumAuto.current = { latitude: f.latitude, longitude: f.longitude, radius_meter: f.radius_meter }
           terakhirAuto.current = p
-          return { ...f, latitude: p.lat, longitude: p.lng }
+          return { ...f, latitude: p.lat, longitude: p.lng, ...(ikutiRadius && { radius_meter: p.radius }) }
         })
+        setInfoRadius(ikutiRadius ? { radius: p.radius, kasar: p.kasar } : null)
         setCariAlamat(null)
       } catch (err) {
         if (err.name === 'AbortError') return
@@ -124,7 +148,9 @@ export default function Industri() {
     setForm((f) => ({ ...f, alamat }))
     cari(alamat, 1000)
   }
-  const tutupForm = () => { hentikanCari(); sebelumAuto.current = terakhirAuto.current = null; setCariAlamat(null); setForm(null) }
+  const tutupForm = () => { hentikanCari(); sebelumAuto.current = terakhirAuto.current = null; radiusManual.current = false; setInfoRadius(null); setCariAlamat(null); setForm(null) }
+  // Mengubah radius lewat kolom di bawah peta = pilihan manual, jangan ditimpa pencarian alamat berikutnya
+  const ubahPeta = (v) => { if (String(v.radius_meter) !== String(form.radius_meter)) radiusManual.current = true; setForm(v) }
   const toggleHari = (h) => setForm({ ...form, hari_kerja: form.hari_kerja.includes(h) ? form.hari_kerja.filter((x) => x !== h) : [...form.hari_kerja, h].sort() })
 
   const simpan = async (e) => {
@@ -145,6 +171,8 @@ export default function Industri() {
   }
 
   if (loading) return <Loading />
+  const semua = data || []
+  const tampil = semua.filter((r) => cocok(`${r.nama_industri} ${r.alamat || ''} ${r.radius_meter} ${r.hari_kerja.map((h) => NAMA_HARI[h - 1]).join(' ')}`, cariIndustri))
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -152,15 +180,19 @@ export default function Industri() {
         <Button onClick={() => { setPesan(''); setForm(KOSONG) }}><Plus className="size-4" />Tambah</Button>
       </div>
       <Alert>{error}</Alert>
-      <Table kolom={['Nama', 'Alamat', 'Radius', 'Hari kerja', '']} kosong={!data?.length}>
-        {data?.map((r) => (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <KotakCari className="w-full sm:max-w-sm" value={cariIndustri} onChange={setCariIndustri} placeholder="Cari nama, alamat, hari kerja..." />
+        <JumlahData tampil={tampil.length} total={semua.length} satuan="industri" />
+      </div>
+      <Table kolom={['Nama', 'Alamat', 'Radius', 'Hari kerja', '']} kosong={!tampil.length} teksKosong={cariIndustri ? `Tidak ada hasil untuk "${cariIndustri}".` : 'Belum ada data.'}>
+        {tampil.map((r) => (
           <tr key={r.id}>
             <td className="font-medium">{r.nama_industri}</td>
             <td>{r.alamat}</td>
             <td>{r.radius_meter} m</td>
             <td>{r.hari_kerja.map((h) => NAMA_HARI[h - 1]).join(', ')}</td>
             <td className="whitespace-nowrap">
-              <Button variant="secondary" aria-label="Ubah" onClick={() => { setPesan(''); setForm({ ...r, alamat: r.alamat || '' }) }}><Pencil className="size-4" /></Button>{' '}
+              <Button variant="secondary" aria-label="Ubah" onClick={() => { setPesan(''); radiusManual.current = true; setForm({ ...r, alamat: r.alamat || '' }) }}><Pencil className="size-4" /></Button>{' '}
               <Button variant="danger" aria-label="Hapus" onClick={() => hapus(r)}><Trash2 className="size-4" /></Button>
             </td>
           </tr>
@@ -179,14 +211,21 @@ export default function Industri() {
                   {cariAlamat === 'koordinat' && 'Koordinat dikenali, titik dipindahkan.'}
                   {cariAlamat === 'tidak ada' && 'Alamat tidak ditemukan di peta. Coba nama gedung/jalan dan kotanya saja, atau tempel koordinat / link dari Google Maps, atau klik peta.'}
                   {cariAlamat && !['cari', 'koordinat', 'tidak ada'].includes(cariAlamat) && cariAlamat}
-                  {!cariAlamat && 'Titik menyesuaikan alamat. Bisa juga tempel koordinat atau link Google Maps di kolom ini.'}
+                  {!cariAlamat && 'Titik dan radius menyesuaikan alamat. Bisa juga tempel koordinat atau link Google Maps di kolom ini.'}
                 </p>
-                <Button variant="secondary" className="min-h-11 shrink-0" disabled={cariAlamat === 'cari' || (form.alamat || '').trim().length < 8} onClick={() => cari(form.alamat, 0)}>
+                <Button variant="secondary" className="min-h-11 shrink-0" disabled={cariAlamat === 'cari' || (form.alamat || '').trim().length < 8} onClick={() => { radiusManual.current = false; cari(form.alamat, 0) }}>
                   <Search className="size-4" />Cari lokasi
                 </Button>
               </div>
             </div>
-            <MapPicker value={form} onChange={setForm} />
+            {infoRadius && !cariAlamat && (
+              <p className="rounded-2xl bg-brand-100 px-3.5 py-2.5 text-xs font-medium text-black" aria-live="polite">
+                {infoRadius.kasar
+                  ? `Alamat hanya ditemukan sampai tingkat jalan/wilayah, jadi radius diisi ${infoRadius.radius} m. Periksa titik di peta dan geser bila perlu.`
+                  : `Radius diatur otomatis ${infoRadius.radius} m mengikuti luas lokasi. Ubah di kolom Radius bila perlu.`}
+              </p>
+            )}
+            <MapPicker value={form} onChange={ubahPeta} />
             <fieldset>
               <legend className="mb-1.5 text-xs font-medium text-neutral-600">Hari kerja</legend>
               <div className="flex flex-wrap gap-2">
