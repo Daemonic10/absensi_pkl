@@ -21,6 +21,7 @@ await db.exec(`
 `)
 await db.exec(sql('001_schema.sql'))
 await db.exec(sql('002_storage.sql'))
+await db.exec(sql('004_mode_kerja.sql'))
 
 const id = (n) => `00000000-0000-0000-0000-00000000000${n}`
 const [ADMIN, GURU, SISWA, SISWA2, GURU2] = [1, 2, 3, 4, 5].map(id)
@@ -93,4 +94,24 @@ await masuk(); ok('izin yang ditolak bisa diganti absen masuk')
 await db.exec(`update absensi set tanggal = hari_ini()-1`)
 assert.equal((await as(SISWA, `select status_pulang from v_absensi`))[0].status_pulang, 'Tidak Absen Pulang')
 assert.equal((await db.query(`select tandai_tidak_absen_pulang() n`)).rows[0].n, 1); ok('lupa absen pulang ditandai')
+
+// ---- 004: tiga mode kerja & pulang tanpa tunggu paraf ----
+await db.exec(`delete from absensi`)
+const mode = (m, lat, lng) => as(SISWA, `select * from absen_masuk($1,$2,$3,$4)`, [m, lat, lng, foto(SISWA, 'masuk')])
+await assert.rejects(mode('WFH_SEKOLAH', -6.2, 106.8), /Di luar radius/); ok('WFH sekolah dicek ke radius sekolah, bukan industri')
+await assert.rejects(mode('XYZ', null, null), /tidak valid/); ok('mode tidak dikenal ditolak')
+await assert.rejects(mode('WFO', null, null), /GPS kosong/); ok('WFO wajib GPS')
+const [rumah] = await mode('WFH_RUMAH', null, null)
+assert.equal(rumah.mode_kerja, 'WFH_RUMAH'); ok('WFH rumah: tanpa GPS dan tanpa radius')
+
+await as(SISWA, `select simpan_jurnal($1,'Belajar di rumah','')`, [rumah.id])
+assert.equal((await as(SISWA, `select status_paraf from v_absensi`))[0].status_paraf, 'pending')
+const [pl] = await as(SISWA, `select * from absen_pulang(null,null,$1)`, [foto(SISWA, 'pulang')])
+assert.equal(pl.status_pulang, 'Sudah Pulang'); ok('absen pulang tanpa GPS dan sebelum guru paraf')
+
+await db.exec(`delete from absensi`)
+const [lama] = await mode('WFH', -6.3, 106.9)
+assert.equal(lama.mode_kerja, 'WFH_SEKOLAH'); ok("nama lama 'WFH' diperlakukan sebagai WFH_SEKOLAH")
+await assert.rejects(db.query(`update absensi set mode_kerja = 'WFH'`), /check/); ok('constraint hanya menerima tiga mode')
+
 console.log(`\nSemua ${n} pengujian lulus.`)

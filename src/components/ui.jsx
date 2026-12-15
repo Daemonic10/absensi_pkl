@@ -1,6 +1,7 @@
 import { Children, cloneElement, Fragment, isValidElement, useState } from 'react'
 import { Loader2, Search, X, Image as ImageIcon } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
+import { labelMode } from '../lib/mode'
 
 /* Input: tinggi 44px (touch target), font 16px di HP agar iOS tidak zoom */
 export const inputCls =
@@ -116,7 +117,7 @@ export function FotoLink({ path, label = 'Foto' }) {
 }
 
 export function StatusKehadiran({ r }) {
-  if (r.status_kehadiran === 'hadir') return <Badge warna="green">Hadir · {r.mode_kerja}</Badge>
+  if (r.status_kehadiran === 'hadir') return <Badge warna="green">Hadir · {labelMode(r.mode_kerja)}</Badge>
   const v = { pending: ['amber', 'menunggu'], disetujui: ['blue', 'ACC'], ditolak: ['red', 'ditolak'] }[r.status_validasi] || []
   return <Badge warna={v[0]}>{r.status_kehadiran === 'sakit' ? 'Sakit' : 'Izin'} · {v[1]}</Badge>
 }

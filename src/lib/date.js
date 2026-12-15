@@ -18,5 +18,4 @@ export function geserHari(iso, n) {
 }
 export const seninDari = (iso) => geserHari(iso, 1 - hariIso(iso))
 
-export const BATAS_MASUK = '09:00'
 export const NAMA_HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']

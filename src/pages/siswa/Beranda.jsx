@@ -7,6 +7,7 @@ import { ambilPosisi, hitungJarak } from '../../lib/haversine'
 import { unggahFoto, hapusFoto } from '../../lib/image'
 import { rpc } from '../../lib/data'
 import { formatTanggal, jamDi } from '../../lib/date'
+import { MODE_KERJA, labelMode } from '../../lib/mode'
 import KameraInput from '../../components/KameraInput'
 import PengaturanAkun from '../../components/PengaturanAkun'
 import { Alert, Badge, Button, Card, Field, Loading, StatusKehadiran, StatusParaf, inputCls } from '../../components/ui'
@@ -52,7 +53,7 @@ export default function Beranda() {
         <>
           <Card className="flex items-center justify-between gap-3">
             <div><p className="text-xs text-neutral-500">Masuk</p><p className="text-3xl font-semibold leading-none tracking-tight">{jamDi(tz, a.jam_masuk)}</p></div>
-            <Badge warna="green">{a.mode_kerja}</Badge>
+            <Badge warna="green">{labelMode(a.mode_kerja)}</Badge>
             <div className="text-right"><p className="text-xs text-neutral-500">Pulang</p><p className="text-3xl font-semibold leading-none tracking-tight">{jamDi(tz, a.jam_pulang)}</p></div>
           </Card>
           <FormJurnal absen={a} selesai={muat} />
@@ -114,20 +115,25 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
   }
   useEffect(() => { cariPosisi() }, [])
 
-  const target = masuk ? (mode === 'WFO' ? industri : sekolah) : null
+  // WFO = radius industri, WFH Sekolah = radius sekolah, WFH Rumah = tanpa radius.
+  // Absen pulang tidak dibatasi radius dan tidak menunggu paraf guru (cukup jurnal sudah tersimpan).
+  const lokasi = masuk ? MODE_KERJA[mode].lokasi : null
+  const perluRadius = lokasi != null
+  const target = lokasi === 'industri' ? industri : lokasi === 'sekolah' ? sekolah : null
   const adaTarget = target?.latitude != null && target?.longitude != null
   const jarak = posisi && adaTarget ? hitungJarak(posisi.lat, posisi.lng, target.latitude, target.longitude) : null
   const dalamRadius = jarak != null && jarak <= target.radius_meter
-  const siap = posisi && foto && (masuk ? dalamRadius : adaJurnal)
+  const siap = foto && (masuk ? (perluRadius ? dalamRadius : true) : adaJurnal)
 
   const kirim = async () => {
     setSibuk(true); setError('')
     let path
     try {
-      const p = await ambilPosisi() // baca ulang tepat saat mengirim
-      setPosisi(p)
+      // GPS wajib hanya bila ada radius yang dicek; selain itu dicatat bila tersedia
+      let p = null
+      try { p = await ambilPosisi(); setPosisi(p) } catch (e) { if (perluRadius) throw e }
       path = await unggahFoto(foto, profil.id, hariIni, jenis)
-      await rpc(masuk ? 'absen_masuk' : 'absen_pulang', { ...(masuk && { p_mode: mode }), p_lat: p.lat, p_lng: p.lng, p_foto: path })
+      await rpc(masuk ? 'absen_masuk' : 'absen_pulang', { ...(masuk && { p_mode: mode }), p_lat: p?.lat ?? null, p_lng: p?.lng ?? null, p_foto: path })
       selesai()
     } catch (e) {
       if (path) await hapusFoto(path)
@@ -140,10 +146,10 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
     <Card className="space-y-4">
       <h2 className="text-base font-semibold">{masuk ? 'Absen Masuk' : 'Absen Pulang'}</h2>
       {masuk && (
-        <div className="grid grid-cols-2 gap-2">
-          {[['WFO', 'di Industri'], ['WFH', 'radius Sekolah']].map(([m, ket]) => (
-            <Button key={m} variant={mode === m ? 'primary' : 'secondary'} onClick={() => setMode(m)} className="h-auto flex-col !gap-0 py-2.5">
-              <span>{m}</span><span className="text-xs font-normal opacity-80">{ket}</span>
+        <div className="grid grid-cols-3 gap-2">
+          {Object.entries(MODE_KERJA).map(([m, { label, ket }]) => (
+            <Button key={m} variant={mode === m ? 'primary' : 'secondary'} onClick={() => setMode(m)} className="h-auto flex-col !gap-0 !px-2 py-2.5">
+              <span>{label}</span><span className="text-xs font-normal opacity-80">{ket}</span>
             </Button>
           ))}
         </div>
@@ -157,7 +163,8 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
           </span>
           <button type="button" onClick={cariPosisi} disabled={mencari} aria-label="Perbarui lokasi" className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-black/5"><RefreshCw className={`size-4 ${mencari ? 'animate-spin' : ''}`} /></button>
         </div>
-        {masuk && !adaTarget && <p className="mt-1 font-medium">Titik lokasi {mode} belum diatur admin.</p>}
+        {perluRadius && !adaTarget && <p className="mt-1 font-medium">Titik lokasi {labelMode(mode)} belum diatur admin.</p>}
+        {masuk && !perluRadius && <p className="mt-1">WFH di rumah: tidak ada batas radius.</p>}
         {jarak != null && (
           <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
             Jarak Anda <b>{Math.round(jarak)} m</b> (maks. {target.radius_meter} m){' '}
