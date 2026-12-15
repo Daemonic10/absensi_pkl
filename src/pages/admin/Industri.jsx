@@ -19,6 +19,21 @@ function parseKoordinat(teks) {
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat: +lat.toFixed(7), lng: +lng.toFixed(7) } : null
 }
 
+/** [1,2,3,4,5] -> "Sen–Jum"; [1,3,5] -> "Sen, Rab, Jum"; semua -> "Setiap hari". */
+function ringkasHari(hari) {
+  const h = [...new Set(hari)].sort((a, b) => a - b)
+  if (h.length === 7) return 'Setiap hari'
+  const rentang = []
+  for (const x of h) {
+    const akhir = rentang[rentang.length - 1]
+    if (akhir && x === akhir[akhir.length - 1] + 1) akhir.push(x)
+    else rentang.push([x])
+  }
+  return rentang.map((r) => (r.length >= 3
+    ? `${NAMA_HARI[r[0] - 1]}–${NAMA_HARI[r[r.length - 1] - 1]}`
+    : r.map((x) => NAMA_HARI[x - 1]).join(', '))).join(', ')
+}
+
 /** Radius absen dari luas lokasi hasil pencarian: jarak titik ke sudut kotak batas, dibulatkan 10 m, dibatasi 100-500 m. */
 function hitungRadius(lat, lng, bbox) {
   if (!bbox || bbox.some((x) => !Number.isFinite(x))) return { radius: 100, kasar: false }
@@ -189,8 +204,8 @@ export default function Industri() {
           <tr key={r.id}>
             <td className="font-medium">{r.nama_industri}</td>
             <td>{r.alamat}</td>
-            <td>{r.radius_meter} m</td>
-            <td>{r.hari_kerja.map((h) => NAMA_HARI[h - 1]).join(', ')}</td>
+            <td className="whitespace-nowrap">{r.radius_meter} m</td>
+            <td className="whitespace-nowrap">{ringkasHari(r.hari_kerja)}</td>
             <td className="whitespace-nowrap">
               <Button variant="secondary" aria-label="Ubah" onClick={() => { setPesan(''); radiusManual.current = true; setForm({ ...r, alamat: r.alamat || '' }) }}><Pencil className="size-4" /></Button>{' '}
               <Button variant="danger" aria-label="Hapus" onClick={() => hapus(r)}><Trash2 className="size-4" /></Button>
