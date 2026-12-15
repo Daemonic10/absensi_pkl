@@ -1,5 +1,5 @@
 import { Children, cloneElement, Fragment, isValidElement, useState } from 'react'
-import { Loader2, X, Image as ImageIcon } from 'lucide-react'
+import { Loader2, Search, X, Image as ImageIcon } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 
 /* Input: tinggi 44px (touch target), font 16px di HP agar iOS tidak zoom */
@@ -74,7 +74,7 @@ const ratakan = (nodes) => Children.toArray(nodes).flatMap((n) =>
   isValidElement(n) && n.type === Fragment ? ratakan(n.props.children) : [n])
 
 /** Layar md+: tabel. Layar kecil: tiap baris jadi kartu (label kolom dari `kolom`). */
-export function Table({ kolom, children, kosong }) {
+export function Table({ kolom, children, kosong, teksKosong = 'Belum ada data.' }) {
   const baris = ratakan(children).map((tr) => {
     if (!isValidElement(tr) || tr.type !== 'tr') return tr
     const sel = ratakan(tr.props.children).map((td, i) =>
@@ -91,7 +91,7 @@ export function Table({ kolom, children, kosong }) {
           <tbody>{baris}</tbody>
         </table>
       </div>
-      {kosong && <p className="p-8 text-center text-sm text-neutral-500">Belum ada data.</p>}
+      {kosong && <p className="p-8 text-center text-sm text-neutral-500">{teksKosong}</p>}
     </div>
   )
 }
@@ -124,4 +124,40 @@ export function StatusKehadiran({ r }) {
 export const StatusParaf = ({ status }) => {
   const [warna, teks] = { pending: ['amber', 'Belum diparaf'], disetujui: ['green', 'Diparaf'], revisi: ['red', 'Perlu revisi'] }[status] || ['slate', 'Belum ada jurnal']
   return <Badge warna={warna}>{teks}</Badge>
+}
+
+/** Cocok bila SEMUA kata di `kueri` ada di `teks` (tanpa beda huruf besar/kecil). Contoh: "rpl budi" menemukan "Budi - XII RPL 1". */
+export const cocok = (teks, kueri) => {
+  const kata = kueri.toLowerCase().split(/\s+/).filter(Boolean)
+  const t = String(teks ?? '').toLowerCase()
+  return kata.every((k) => t.includes(k))
+}
+
+/** Kolom cari dengan ikon dan tombol hapus (44px). */
+export function KotakCari({ value, onChange, placeholder = 'Cari...', className = '' }) {
+  return (
+    <div className={`relative ${className}`}>
+      <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
+      <input type="search" aria-label={placeholder} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)}
+        className={`${inputCls} !pl-10 ${value ? '!pr-11' : ''} [&::-webkit-search-cancel-button]:hidden`} />
+      {value && (
+        <button type="button" onClick={() => onChange('')} aria-label="Hapus pencarian"
+          className="absolute right-0.5 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-full text-neutral-500 hover:text-black">
+          <X className="size-4" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** "Total 250 siswa" atau, saat memfilter, "Menampilkan 12 dari 250 siswa". */
+export function JumlahData({ tampil, total, satuan }) {
+  const disaring = tampil !== total
+  return (
+    <p className="text-sm text-neutral-600" aria-live="polite">
+      {disaring
+        ? <>Menampilkan <b className="font-semibold text-black">{tampil}</b> dari {total} {satuan}</>
+        : <>Total <b className="font-semibold text-black">{total}</b> {satuan}</>}
+    </p>
+  )
 }
