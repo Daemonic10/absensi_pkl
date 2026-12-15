@@ -22,6 +22,7 @@ await db.exec(`
 await db.exec(sql('001_schema.sql'))
 await db.exec(sql('002_storage.sql'))
 await db.exec(sql('004_mode_kerja.sql'))
+await db.exec(sql('005_di_luar_radius.sql'))
 
 const id = (n) => `00000000-0000-0000-0000-00000000000${n}`
 const [ADMIN, GURU, SISWA, SISWA2, GURU2] = [1, 2, 3, 4, 5].map(id)
@@ -58,9 +59,12 @@ const masuk = (lat = -6.2) => as(SISWA, `select * from absen_masuk('WFO',$1,106.
 await as(GURU, `select atur_jadwal($1, hari_ini()+1, hari_ini()+30, $2)`, [SISWA, ind.id])
 await assert.rejects(masuk(), /baru dimulai/); ok('terkunci sebelum tgl_mulai')
 await as(GURU, `select atur_jadwal($1, hari_ini()-5, hari_ini()+30, $2)`, [SISWA, ind.id])
-await assert.rejects(masuk(-6.21), /Di luar radius/); ok('ditolak di luar radius (dicek server)')
+const [jauh] = await masuk(-6.21)
+assert.equal(jauh.di_luar_radius, true); assert.ok(jauh.jarak_masuk > 100); ok('di luar radius tetap bisa absen, tapi ditandai')
+await db.exec(`delete from absensi`)
 await gagal(SISWA, `insert into absensi (penempatan_id,tanggal,status_kehadiran) select id, hari_ini(), 'hadir' from penempatan_pkl`, [], /row-level security/); ok('siswa tidak bisa insert absensi langsung')
 const [a] = await masuk(-6.2003)
+assert.equal(a.di_luar_radius, false); ok('di dalam radius tidak ditandai')
 await assert.rejects(masuk(), /sudah absen/); ok('anti dobel absen masuk')
 
 const pulang = () => as(SISWA, `select * from absen_pulang(-6.2,106.8,$1)`, [foto(SISWA, 'pulang')])
@@ -98,11 +102,14 @@ assert.equal((await db.query(`select tandai_tidak_absen_pulang() n`)).rows[0].n,
 // ---- 004: tiga mode kerja & pulang tanpa tunggu paraf ----
 await db.exec(`delete from absensi`)
 const mode = (m, lat, lng) => as(SISWA, `select * from absen_masuk($1,$2,$3,$4)`, [m, lat, lng, foto(SISWA, 'masuk')])
-await assert.rejects(mode('WFH_SEKOLAH', -6.2, 106.8), /Di luar radius/); ok('WFH sekolah dicek ke radius sekolah, bukan industri')
+const [ws] = await mode('WFH_SEKOLAH', -6.2, 106.8)
+assert.equal(ws.mode_kerja, 'WFH_SEKOLAH'); assert.equal(ws.di_luar_radius, true)
+assert.equal((await as(GURU, `select di_luar_radius from v_absensi`))[0].di_luar_radius, true); ok('WFH sekolah diterima di luar radius, guru melihat tandanya lewat v_absensi')
+await db.exec(`delete from absensi`)
 await assert.rejects(mode('XYZ', null, null), /tidak valid/); ok('mode tidak dikenal ditolak')
 await assert.rejects(mode('WFO', null, null), /GPS kosong/); ok('WFO wajib GPS')
 const [rumah] = await mode('WFH_RUMAH', null, null)
-assert.equal(rumah.mode_kerja, 'WFH_RUMAH'); ok('WFH rumah: tanpa GPS dan tanpa radius')
+assert.equal(rumah.mode_kerja, 'WFH_RUMAH'); assert.equal(rumah.di_luar_radius, null); ok('WFH rumah: tanpa GPS dan tanpa radius')
 
 await as(SISWA, `select simpan_jurnal($1,'Belajar di rumah','')`, [rumah.id])
 assert.equal((await as(SISWA, `select status_paraf from v_absensi`))[0].status_paraf, 'pending')

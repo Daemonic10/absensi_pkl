@@ -122,6 +122,11 @@ export function StatusKehadiran({ r }) {
   return <Badge warna={v[0]}>{r.status_kehadiran === 'sakit' ? 'Sakit' : 'Izin'} · {v[1]}</Badge>
 }
 
+/** Penanda absen masuk di luar radius (hanya muncul bila ditandai server). */
+export const LuarRadius = ({ r }) => r?.di_luar_radius
+  ? <div><Badge warna="amber">Di luar radius{r.jarak_masuk != null && ` · ${r.jarak_masuk} m`}</Badge></div>
+  : null
+
 export const StatusParaf = ({ status }) => {
   const [warna, teks] = { pending: ['amber', 'Belum diparaf'], disetujui: ['green', 'Diparaf'], revisi: ['red', 'Perlu revisi'] }[status] || ['slate', 'Belum ada jurnal']
   return <Badge warna={warna}>{teks}</Badge>

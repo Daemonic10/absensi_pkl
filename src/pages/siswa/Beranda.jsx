@@ -116,14 +116,16 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
   useEffect(() => { cariPosisi() }, [])
 
   // WFO = radius industri, WFH Sekolah = radius sekolah, WFH Rumah = tanpa radius.
-  // Absen pulang tidak dibatasi radius dan tidak menunggu paraf guru (cukup jurnal sudah tersimpan).
+  // Di luar radius hanya diberi peringatan (tidak memblokir). Absen pulang tidak dibatasi radius
+  // dan tidak menunggu paraf guru (cukup jurnal sudah tersimpan).
   const lokasi = masuk ? MODE_KERJA[mode].lokasi : null
   const perluRadius = lokasi != null
   const target = lokasi === 'industri' ? industri : lokasi === 'sekolah' ? sekolah : null
   const adaTarget = target?.latitude != null && target?.longitude != null
   const jarak = posisi && adaTarget ? hitungJarak(posisi.lat, posisi.lng, target.latitude, target.longitude) : null
   const dalamRadius = jarak != null && jarak <= target.radius_meter
-  const siap = foto && (masuk ? (perluRadius ? dalamRadius : true) : adaJurnal)
+  const luarRadius = jarak != null && !dalamRadius
+  const siap = foto && (masuk ? (perluRadius ? !!posisi : true) : adaJurnal)
 
   const kirim = async () => {
     setSibuk(true); setError('')
@@ -163,12 +165,12 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
           </span>
           <button type="button" onClick={cariPosisi} disabled={mencari} aria-label="Perbarui lokasi" className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-black/5"><RefreshCw className={`size-4 ${mencari ? 'animate-spin' : ''}`} /></button>
         </div>
-        {perluRadius && !adaTarget && <p className="mt-1 font-medium">Titik lokasi {labelMode(mode)} belum diatur admin.</p>}
+        {perluRadius && !adaTarget && <p className="mt-1 font-medium">Titik lokasi {labelMode(mode)} belum diatur admin. Absen tetap bisa dilakukan.</p>}
         {masuk && !perluRadius && <p className="mt-1">WFH di rumah: tidak ada batas radius.</p>}
         {jarak != null && (
           <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
             Jarak Anda <b>{Math.round(jarak)} m</b> (maks. {target.radius_meter} m){' '}
-            <Badge warna={dalamRadius ? 'green' : 'red'}>{dalamRadius ? 'Dalam radius' : 'Di luar radius'}</Badge>
+            <Badge warna={dalamRadius ? 'green' : 'amber'}>{dalamRadius ? 'Dalam radius' : 'Di luar radius'}</Badge>
           </p>
         )}
       </div>
@@ -183,6 +185,9 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
         </div>
       )}
 
+      {luarRadius && (
+        <Alert warna="amber">Anda berada di luar radius lokasi kerja (±{Math.round(jarak)} m dari titik, maks. {target.radius_meter} m). Absen tetap bisa dilakukan, tetapi pastikan Anda memang bekerja sesuai mode yang dipilih.</Alert>
+      )}
       <KameraInput file={foto} onChange={setFoto} />
       {!masuk && !adaJurnal && <Alert warna="amber">Simpan jurnal kegiatan dulu untuk mengaktifkan Absen Pulang.</Alert>}
       <Alert>{error}</Alert>

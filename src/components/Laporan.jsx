@@ -5,7 +5,7 @@ import { ambilSemua, ambil, useData } from '../lib/data'
 import { useAuth } from '../context/AuthContext'
 import { formatTanggal, geserHari, jamDi, seninDari, tanggalDi } from '../lib/date'
 import { labelMode } from '../lib/mode'
-import { Alert, Badge, Button, Card, Field, FotoLink, Loading, StatusKehadiran, Table, inputCls } from './ui'
+import { Alert, Badge, Button, Card, Field, FotoLink, Loading, LuarRadius, StatusKehadiran, Table, inputCls } from './ui'
 
 /** Rekap absensi + filter + cetak. Cakupan data ditentukan RLS (admin: semua, guru: bimbingan). */
 export default function Laporan() {
@@ -108,6 +108,7 @@ export default function Laporan() {
                   <div className="space-y-1 rounded-2xl bg-white p-3">
                     <p className="text-[11px] text-neutral-500">Masuk</p>
                     <p className="text-xl font-semibold leading-none">{jamDi(tz, r.jam_masuk)}</p>
+                    <LuarRadius r={r} />
                     <div><FotoLink path={r.foto_masuk} label="Foto masuk" /></div>
                   </div>
                   <div className="space-y-1 rounded-2xl bg-white p-3">
@@ -136,7 +137,7 @@ export default function Laporan() {
                   <td><span className="font-medium">{r.nama_siswa}</span><div className="text-xs text-neutral-500">{r.kelas} {r.jurusan}</div></td>
                   <td>{r.nama_industri || '-'}</td>
                   <td><StatusKehadiran r={r} /><div><FotoLink path={r.bukti_izin} label="Surat" /></div></td>
-                  <td>{jamDi(tz, r.jam_masuk)}<div><FotoLink path={r.foto_masuk} label="Foto masuk" /></div></td>
+                  <td>{jamDi(tz, r.jam_masuk)}<LuarRadius r={r} /><div><FotoLink path={r.foto_masuk} label="Foto masuk" /></div></td>
                   <td>{r.status_pulang === 'Tidak Absen Pulang' ? <Badge warna="red">{r.status_pulang}</Badge> : jamDi(tz, r.jam_pulang)}<div><FotoLink path={r.foto_pulang} label="Foto pulang" /></div></td>
                   <td className="max-w-xs">{r.kegiatan || r.keterangan || '-'}</td>
                 </tr>
@@ -162,7 +163,7 @@ export default function Laporan() {
             {tampil.map((r, i) => (
               <tr key={r.id} className="break-inside-avoid">
                 <td>{i + 1}</td><td>{formatTanggal(r.tanggal)}</td><td>{r.nama_siswa}</td><td>{r.nama_industri}</td>
-                <td>{r.status_kehadiran === 'hadir' ? `Hadir (${labelMode(r.mode_kerja)})` : `${r.status_kehadiran} (${r.status_validasi})`}</td>
+                <td>{r.status_kehadiran === 'hadir' ? `Hadir (${labelMode(r.mode_kerja)})${r.di_luar_radius ? ', luar radius' : ''}` : `${r.status_kehadiran} (${r.status_validasi})`}</td>
                 <td>{jamDi(tz, r.jam_masuk)}</td>
                 <td>{r.status_pulang === 'Tidak Absen Pulang' ? 'Tidak absen' : jamDi(tz, r.jam_pulang)}</td>
                 <td>{r.kegiatan || r.keterangan}</td>

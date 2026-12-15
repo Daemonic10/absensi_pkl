@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { ambil, useData } from '../../lib/data'
 import { useAuth } from '../../context/AuthContext'
 import { formatTanggal, hariIso, jamDi, tanggalDi } from '../../lib/date'
-import { Alert, Badge, FotoLink, Loading, StatusKehadiran, StatusParaf, Table } from '../../components/ui'
+import { Alert, Badge, FotoLink, Loading, LuarRadius, StatusKehadiran, StatusParaf, Table } from '../../components/ui'
 
 export default function Monitoring() {
   const { profil, tz } = useAuth()
@@ -52,7 +52,7 @@ export default function Monitoring() {
               {belum ? <Badge>Belum absen</Badge>
                 : a ? <StatusKehadiran r={a} /> : <Badge>{aktif ? '-' : 'Tidak ada jadwal'}</Badge>}
             </td>
-            <td>{jamDi(tz, a?.jam_masuk)}<div><FotoLink path={a?.foto_masuk} label="Foto" /></div></td>
+            <td>{jamDi(tz, a?.jam_masuk)}<LuarRadius r={a} /><div><FotoLink path={a?.foto_masuk} label="Foto" /></div></td>
             <td>{jamDi(tz, a?.jam_pulang)}<div><FotoLink path={a?.foto_pulang} label="Foto" /></div></td>
             <td>{a?.status_kehadiran === 'hadir' ? <StatusParaf status={a.status_paraf} /> : '-'}</td>
           </tr>
