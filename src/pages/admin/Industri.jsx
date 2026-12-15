@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { FileUp, Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
-import { ambil, useData } from '../../lib/data'
+import { ambil, ambilSemua, useData } from '../../lib/data'
 import { NAMA_HARI } from '../../lib/date'
 import { hitungJarak } from '../../lib/haversine'
+import { kunci } from '../../lib/importSheet'
 import MapPicker from '../../components/MapPicker'
+import ImportModal from '../../components/ImportModal'
 import { Alert, Button, Field, JumlahData, KotakCari, Loading, Modal, Table, cocok, inputCls } from '../../components/ui'
 
 const KOSONG = { nama_industri: '', alamat: '', latitude: '', longitude: '', radius_meter: 100, hari_kerja: [1, 2, 3, 4, 5] }
@@ -98,9 +100,98 @@ async function cariKoordinat(alamat, signal) {
   return null
 }
 
+/* ---------- Impor dari spreadsheet ---------- */
+const KOLOM_IMPOR = [
+  { key: 'nama_industri', label: 'Nama Industri', alias: ['nama', 'industri', 'dudi'], wajib: true },
+  { key: 'alamat', label: 'Alamat' },
+  { key: 'latitude', label: 'Latitude', alias: ['lat'] },
+  { key: 'longitude', label: 'Longitude', alias: ['lng', 'long', 'lon'] },
+  { key: 'radius_meter', label: 'Radius (m)', alias: ['radius', 'radius meter'] },
+  { key: 'hari_kerja', label: 'Hari Kerja', alias: ['hari'] },
+]
+const TEMPLATE_IMPOR = {
+  nama: 'template-impor-industri',
+  contoh: [['PT Contoh Teknologi', 'Jl. Sudirman No. 10, Kota Bandung', -6.9147, 107.6098, 100, 'Sen-Jum']],
+  petunjuk: [
+    'Kolom wajib: Nama Industri.',
+    'Koordinat: isi Latitude & Longitude. Bila kosong, titik dicari otomatis dari Alamat (atau tempel "lat, lng" / link Google Maps di kolom Alamat); pencarian otomatis memakan ±1-3 detik per baris.',
+    'Radius dalam meter; kosong = 100 (atau mengikuti luas lokasi hasil pencarian alamat).',
+    'Hari Kerja: "Sen-Jum", "Sen, Rab, Jum", atau angka 1-7 (1 = Senin). Kosong = Senin-Jumat.',
+    'Industri yang namanya sudah ada dianggap sudah ada dan dilewati.',
+  ],
+}
+
+const HARI_3 = ['sen', 'sel', 'rab', 'kam', 'jum', 'sab', 'min']
+function parseHari(teks) {
+  const t = kunci(teks)
+  if (!t) return [1, 2, 3, 4, 5]
+  if (/^(setiap hari|semua|tiap hari)/.test(t)) return [1, 2, 3, 4, 5, 6, 7]
+  const satu = (x) => {
+    x = x.trim()
+    if (/^[1-7]$/.test(x)) return +x
+    const i = HARI_3.indexOf(x.slice(0, 3))
+    return i >= 0 && /^[a-z]+$/.test(x) ? i + 1 : null
+  }
+  const hasil = new Set()
+  for (const bagian of t.split(/[,;&]|\sdan\s/)) {
+    if (!bagian.trim()) continue
+    const [a, b, lebih] = bagian.split(/\s*[-–—]\s*|\s+s\/d\s+|\s+sampai\s+/)
+    const dari = satu(a)
+    if (dari == null || lebih !== undefined) return null
+    if (b === undefined) { hasil.add(dari); continue }
+    const sampai = satu(b)
+    if (sampai == null) return null
+    for (let h = dari; ; h = h % 7 + 1) { hasil.add(h); if (h === sampai) break }
+  }
+  return hasil.size ? [...hasil].sort((x, y) => x - y) : null
+}
+
+async function siapkanImpor(baris) {
+  const ada = new Set((await ambilSemua(() => supabase.from('industri').select('nama_industri').order('id'))).map((x) => kunci(x.nama_industri)))
+  return baris.map((r) => {
+    const item = { no: r._baris, label: r.nama_industri }
+    const salah = (pesan) => ({ ...item, status: 'error', pesan })
+    if (!r.nama_industri) return salah('Nama industri kosong')
+    if (ada.has(kunci(r.nama_industri))) return { ...item, status: 'ada', pesan: 'nama industri sudah terdaftar' }
+
+    const hari = parseHari(r.hari_kerja)
+    if (!hari) return salah(`Hari kerja "${r.hari_kerja}" tidak dikenali`)
+    const radius = r.radius_meter === '' ? null : +String(r.radius_meter).replace(',', '.')
+    if (radius !== null && !(radius > 0 && radius <= 5000)) return salah('Radius harus 1-5000 meter')
+
+    let lat = r.latitude === '' ? null : +String(r.latitude).replace(',', '.')
+    let lng = r.longitude === '' ? null : +String(r.longitude).replace(',', '.')
+    if ((lat === null) !== (lng === null)) return salah('Isi Latitude dan Longitude berpasangan')
+    if (lat !== null && !(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) return salah('Koordinat di luar jangkauan')
+    let cariDariAlamat = false
+    if (lat === null) {
+      const k = parseKoordinat(r.alamat || '')
+      if (k) { lat = k.lat; lng = k.lng }
+      else if ((r.alamat || '').trim().length >= 8) cariDariAlamat = true
+      else return salah('Koordinat kosong dan alamat tidak cukup untuk dicari')
+    }
+    ada.add(kunci(r.nama_industri)) // baris kembar dalam file yang sama
+    return { ...item, status: 'baru', pesan: cariDariAlamat ? 'titik dicari otomatis dari alamat' : undefined,
+      data: { nama_industri: r.nama_industri, alamat: r.alamat || '', latitude: lat, longitude: lng, radius_meter: radius, hari_kerja: hari, cariDariAlamat } }
+  })
+}
+
+async function simpanImpor(item) {
+  const { cariDariAlamat, ...d } = item.data
+  if (cariDariAlamat) {
+    await new Promise((ok) => setTimeout(ok, 1100)) // batas Nominatim: 1 permintaan/detik
+    const p = await cariKoordinat(d.alamat, new AbortController().signal).catch(() => null)
+    if (!p) throw new Error('Alamat tidak ditemukan di peta. Isi Latitude & Longitude, atau tambahkan lewat tombol Tambah.')
+    d.latitude = p.lat; d.longitude = p.lng
+    if (d.radius_meter === null) d.radius_meter = p.radius
+  }
+  await ambil(supabase.from('industri').insert({ ...d, radius_meter: d.radius_meter ?? 100 }))
+}
+
 export default function Industri() {
   const { data, error, loading, muat } = useData(() => ambil(supabase.from('industri').select('*').order('nama_industri')))
   const [form, setForm] = useState(null)
+  const [impor, setImpor] = useState(false)
   const [pesan, setPesan] = useState('')
   const [cariIndustri, setCariIndustri] = useState('')
   const [sibuk, setSibuk] = useState(false)
@@ -192,7 +283,10 @@ export default function Industri() {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold tracking-tight">Industri / DUDI</h1>
-        <Button onClick={() => { setPesan(''); setForm(KOSONG) }}><Plus className="size-4" />Tambah</Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={() => setImpor(true)}><FileUp className="size-4" />Impor</Button>
+          <Button onClick={() => { setPesan(''); setForm(KOSONG) }}><Plus className="size-4" />Tambah</Button>
+        </div>
       </div>
       <Alert>{error}</Alert>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -213,6 +307,10 @@ export default function Industri() {
           </tr>
         ))}
       </Table>
+      {impor && (
+        <ImportModal judul="Impor industri dari spreadsheet" satuan="industri" kolom={KOLOM_IMPOR} template={TEMPLATE_IMPOR}
+          siapkan={siapkanImpor} simpan={simpanImpor} onSelesai={muat} onClose={() => setImpor(false)} />
+      )}
       {form && (
         <Modal judul={form.id ? 'Ubah industri' : 'Tambah industri'} onClose={tutupForm}>
           <form onSubmit={simpan} className="space-y-4">
