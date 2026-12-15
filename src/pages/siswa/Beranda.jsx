@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Lock, LogIn, LogOut, MapPin, RefreshCw, Settings } from 'lucide-react'
+import { CheckCircle2, Lock, LogIn, LogOut, MapPin, RefreshCw } from 'lucide-react'
 import { MapContainer, TileLayer, Circle, CircleMarker } from 'react-leaflet'
 import L from 'leaflet'
-import { supabase } from '../../lib/supabaseClient'
 import { useAuth } from '../../context/AuthContext'
 import { ambilPosisi, hitungJarak } from '../../lib/haversine'
 import { unggahFoto, hapusFoto } from '../../lib/image'
 import { rpc } from '../../lib/data'
 import { formatTanggal, jamDi } from '../../lib/date'
 import KameraInput from '../../components/KameraInput'
-import { Alert, Badge, Button, Card, Field, Loading, Modal, StatusKehadiran, StatusParaf, inputCls } from '../../components/ui'
+import PengaturanAkun from '../../components/PengaturanAkun'
+import { Alert, Badge, Button, Card, Field, Loading, StatusKehadiran, StatusParaf, inputCls } from '../../components/ui'
 import { useHariIni } from './useHariIni'
 
 export default function Beranda() {
@@ -28,7 +28,7 @@ export default function Beranda() {
           <h1 className="mt-2 break-words text-2xl font-semibold leading-tight tracking-tight">{p?.industri?.nama_industri || 'Industri belum ditentukan'}</h1>
           <p className="mt-1 text-sm text-black/70">Pembimbing: {p?.guru?.nama || '-'}</p>
         </div>
-        <TombolAkun />
+        <PengaturanAkun />
       </section>
 
       {terkunci ? (
@@ -62,120 +62,6 @@ export default function Beranda() {
         </>
       )}
     </div>
-  )
-}
-
-/** Tombol pengaturan akun (pojok kanan atas) + modal. State dipegang sendiri agar urutan hook Beranda tidak berubah. */
-function TombolAkun() {
-  const [buka, setBuka] = useState(false)
-  return (
-    <>
-      <button type="button" onClick={() => setBuka(true)} aria-label="Pengaturan akun"
-        className="grid size-11 shrink-0 place-items-center rounded-full bg-black/10 text-black outline-none hover:bg-black/20 focus-visible:ring-2 focus-visible:ring-black">
-        <Settings className="size-5" />
-      </button>
-      {buka && <PengaturanAkun onClose={() => setBuka(false)} />}
-    </>
-  )
-}
-
-function PengaturanAkun({ onClose }) {
-  const [tab, setTab] = useState('password')
-  const [emailSaatIni, setEmailSaatIni] = useState('')
-
-  useEffect(() => {
-    let batal = false
-    supabase.auth.getUser().then(({ data }) => { if (!batal) setEmailSaatIni(data?.user?.email || '') })
-    return () => { batal = true }
-  }, [])
-
-  return (
-    <Modal judul="Pengaturan Akun" onClose={onClose}>
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-2">
-          {[['password', 'Kata sandi'], ['email', 'Email']].map(([k, label]) => (
-            <Button key={k} variant={tab === k ? 'primary' : 'secondary'} aria-pressed={tab === k} onClick={() => setTab(k)}>{label}</Button>
-          ))}
-        </div>
-        {tab === 'password' ? <FormPassword /> : <FormEmail emailSaatIni={emailSaatIni} />}
-      </div>
-    </Modal>
-  )
-}
-
-function FormPassword() {
-  const [baru, setBaru] = useState('')
-  const [ulang, setUlang] = useState('')
-  const [lihat, setLihat] = useState(false)
-  const [pesan, setPesan] = useState(null)
-  const [sibuk, setSibuk] = useState(false)
-
-  const simpan = async (e) => {
-    e.preventDefault()
-    if (baru.length < 8) return setPesan(['red', 'Kata sandi minimal 8 karakter'])
-    if (baru !== ulang) return setPesan(['red', 'Konfirmasi kata sandi tidak sama'])
-    setSibuk(true); setPesan(null)
-    try {
-      const { error } = await supabase.auth.updateUser({ password: baru })
-      if (error) throw error
-      setPesan(['green', 'Kata sandi berhasil diubah'])
-      setBaru(''); setUlang('')
-    } catch (err) { setPesan(['red', err.message]) }
-    setSibuk(false)
-  }
-
-  return (
-    <form onSubmit={simpan} className="space-y-4">
-      {pesan && <Alert warna={pesan[0]}>{pesan[1]}</Alert>}
-      <Field label="Kata sandi baru">
-        <input type={lihat ? 'text' : 'password'} required minLength={8} autoComplete="new-password" className={inputCls}
-          value={baru} onChange={(e) => setBaru(e.target.value)} />
-      </Field>
-      <Field label="Ulangi kata sandi baru">
-        <input type={lihat ? 'text' : 'password'} required minLength={8} autoComplete="new-password" className={inputCls}
-          value={ulang} onChange={(e) => setUlang(e.target.value)} />
-      </Field>
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-neutral-700">
-        <input type="checkbox" className="size-4 accent-black" checked={lihat} onChange={(e) => setLihat(e.target.checked)} />
-        Tampilkan kata sandi
-      </label>
-      <Button type="submit" className="w-full min-h-12" loading={sibuk}>Simpan Kata Sandi</Button>
-    </form>
-  )
-}
-
-function FormEmail({ emailSaatIni }) {
-  const [emailBaru, setEmailBaru] = useState('')
-  const [pesan, setPesan] = useState(null)
-  const [sibuk, setSibuk] = useState(false)
-
-  const simpan = async (e) => {
-    e.preventDefault()
-    const em = emailBaru.trim().toLowerCase()
-    if (em === (emailSaatIni || '').toLowerCase()) return setPesan(['red', 'Email baru sama dengan email saat ini'])
-    setSibuk(true); setPesan(null)
-    try {
-      const { error } = await supabase.auth.updateUser({ email: em })
-      if (error) throw error
-      setPesan(['green', `Tautan konfirmasi dikirim ke ${em}. Buka email tersebut dan klik tautannya agar perubahan berlaku. Jika diminta, konfirmasi juga dari email lama.`])
-      setEmailBaru('')
-    } catch (err) { setPesan(['red', err.message]) }
-    setSibuk(false)
-  }
-
-  return (
-    <form onSubmit={simpan} className="space-y-4">
-      <div className="rounded-2xl bg-[#F1F1EF] p-3.5">
-        <p className="text-xs text-neutral-500">Email saat ini</p>
-        <p className="mt-0.5 break-all text-sm font-medium">{emailSaatIni || '-'}</p>
-      </div>
-      {pesan && <Alert warna={pesan[0]}>{pesan[1]}</Alert>}
-      <Field label="Email baru">
-        <input type="email" required autoComplete="email" inputMode="email" placeholder="nama@gmail.com" className={inputCls}
-          value={emailBaru} onChange={(e) => setEmailBaru(e.target.value)} />
-      </Field>
-      <Button type="submit" className="w-full min-h-12" loading={sibuk}>Ubah Email</Button>
-    </form>
   )
 }
 
