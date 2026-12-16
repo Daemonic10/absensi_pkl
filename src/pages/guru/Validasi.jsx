@@ -101,6 +101,14 @@ function Item({ r, jenis, selesai }) {
 export function DetailKoreksi({ r, tz }) {
   return (
     <div className="space-y-2 rounded-2xl bg-white p-3 text-sm">
+      {r.jenis === 'lupa_absen' && (
+        <>
+          <p>Lupa absen. Menurut siswa masuk <b>{r.jam_masuk_baru?.slice(0, 5)}</b>, pulang <b>{r.jam_pulang_baru?.slice(0, 5)}</b>, mode <b>{labelMode(r.mode_baru)}</b>.</p>
+          <p className="whitespace-pre-wrap"><b>Kegiatan:</b> {r.kegiatan}</p>
+          <p className="whitespace-pre-wrap"><b>Kendala:</b> {r.kendala || '-'}</p>
+          <p className="text-xs text-neutral-500">Bila disetujui, kehadiran dan jurnal tercatat dengan tanda Dikoreksi.</p>
+        </>
+      )}
       {r.jenis === 'izin_susulan' && (
         <p>Mengajukan <b>{r.jenis_izin === 'sakit' ? 'sakit' : 'izin'}</b> untuk tanggal ini. Bila disetujui, tanggal tersebut tercatat {r.jenis_izin} (ACC).</p>
       )}

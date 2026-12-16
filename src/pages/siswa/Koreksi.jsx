@@ -43,7 +43,7 @@ export default function Koreksi() {
     <div className="space-y-4">
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Ajukan Koreksi</h1>
-        <p className="text-sm text-neutral-600">Salah pilih mode, salah foto, lupa jurnal, atau sakit di hari yang sudah lewat. Perubahan baru berlaku setelah disetujui guru pembimbing.</p>
+        <p className="text-sm text-neutral-600">Lupa absen, salah pilih mode, salah foto, lupa jurnal, atau sakit di hari yang sudah lewat. Perubahan baru berlaku setelah disetujui guru pembimbing.</p>
       </div>
 
       {sukses && <Alert warna="green">{sukses}</Alert>}
@@ -85,27 +85,33 @@ function FormKoreksi({ tanggal, absen, tersedia, jenis, onJenis, hariIni, selesa
   const [izin, setIzin] = useState('sakit')
   const modeLain = Object.keys(MODE_KERJA).filter((m) => m !== absen?.mode_kerja)
   const [mode, setMode] = useState(modeLain[0])
+  const [jamMasuk, setJamMasuk] = useState('08:00')
   const [jam, setJam] = useState('17:00')
   const [kegiatan, setKegiatan] = useState('')
   const [kendala, setKendala] = useState('')
   const [pesan, setPesan] = useState('')
   const [sibuk, setSibuk] = useState(false)
 
-  const perluJurnal = jenis === 'lengkapi_pulang' && !absen?.jurnal_id
-  const buktiWajib = jenis === 'izin_susulan' || jenis === 'ganti_foto'
+  const lupa = jenis === 'lupa_absen'
+  const perluJam = lupa || jenis === 'lengkapi_pulang'
+  const perluJurnal = lupa || (jenis === 'lengkapi_pulang' && !absen?.jurnal_id)
+  const buktiWajib = lupa || jenis === 'izin_susulan' || jenis === 'ganti_foto'
 
   const kirim = async (e) => {
     e.preventDefault()
-    if (buktiWajib && !foto) return setPesan(jenis === 'ganti_foto' ? 'Foto pengganti wajib diambil' : 'Foto surat izin / dokter wajib diunggah')
+    if (buktiWajib && !foto) return setPesan(lupa ? 'Foto bukti kehadiran wajib diunggah' : jenis === 'ganti_foto' ? 'Foto pengganti wajib diambil' : 'Foto surat izin / dokter wajib diunggah')
+    if (lupa && jam <= jamMasuk) return setPesan('Jam pulang harus setelah jam masuk')
     setSibuk(true); setPesan('')
     let path = null
     try {
       if (foto) path = await unggahFoto(foto, profil.id, hariIni, 'koreksi', jenis === 'ganti_foto' ? 'selfie' : 'dokumen')
       await rpc('ajukan_koreksi', {
         p_tanggal: tanggal, p_jenis: jenis, p_alasan: alasan, p_bukti: path,
-        p_mode: jenis === 'ubah_mode' ? mode : null,
+        p_mode: lupa || jenis === 'ubah_mode' ? mode : null,
         p_jenis_izin: jenis === 'izin_susulan' ? izin : null,
-        p_jam_pulang: jenis === 'lengkapi_pulang' ? jam : null,
+        p_jam_pulang: perluJam ? jam : null,
+        // hanya dikirim untuk lupa_absen agar jenis lain tetap cocok dengan fungsi lama
+        ...(lupa && { p_jam_masuk: jamMasuk }),
         p_kegiatan: perluJurnal ? kegiatan : null,
         p_kendala: perluJurnal ? kendala : null,
       })
@@ -135,16 +141,17 @@ function FormKoreksi({ tanggal, absen, tersedia, jenis, onJenis, hariIni, selesa
         </Field>
       )}
 
-      {jenis === 'ubah_mode' && (
-        <Field label={`Mode yang benar (tercatat: ${labelMode(absen?.mode_kerja)})`}>
+      {(lupa || jenis === 'ubah_mode') && (
+        <Field label={lupa ? 'Mode kerja hari itu' : `Mode yang benar (tercatat: ${labelMode(absen?.mode_kerja)})`}>
           <select className={inputCls} value={mode} onChange={(e) => setMode(e.target.value)}>
             {modeLain.map((m) => <option key={m} value={m}>{MODE_KERJA[m].label} · {MODE_KERJA[m].ket}</option>)}
           </select>
         </Field>
       )}
 
-      {jenis === 'lengkapi_pulang' && (
+      {perluJam && (
         <>
+          {lupa && <Field label="Jam masuk *"><input type="time" required className={inputCls} value={jamMasuk} onChange={(e) => setJamMasuk(e.target.value)} /></Field>}
           <Field label="Perkiraan jam pulang *"><input type="time" required className={inputCls} value={jam} onChange={(e) => setJam(e.target.value)} /></Field>
           {perluJurnal ? (
             <>
@@ -158,7 +165,7 @@ function FormKoreksi({ tanggal, absen, tersedia, jenis, onJenis, hariIni, selesa
       <Field label="Alasan *"><textarea rows={3} required className={inputCls} value={alasan} onChange={(e) => setAlasan(e.target.value)} placeholder="Jelaskan apa yang terjadi" /></Field>
 
       <KameraInput file={foto} onChange={setFoto}
-        label={jenis === 'ganti_foto' ? 'Ambil foto pengganti' : jenis === 'izin_susulan' ? 'Foto surat izin / dokter' : 'Foto bukti (opsional)'}
+        label={lupa ? 'Foto bukti kehadiran (wajib)' : jenis === 'ganti_foto' ? 'Ambil foto pengganti' : jenis === 'izin_susulan' ? 'Foto surat izin / dokter' : 'Foto bukti (opsional)'}
         capture={jenis === 'ganti_foto' ? 'user' : 'environment'} harusBaru={jenis === 'ganti_foto'} />
 
       <Button type="submit" className="min-h-12 w-full" loading={sibuk}>Kirim Koreksi</Button>
