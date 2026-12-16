@@ -26,6 +26,7 @@ await db.exec(sql('005_di_luar_radius.sql'))
 await db.exec(sql('006_koreksi_dan_catatan.sql'))
 await db.exec(sql('007_lupa_absen.sql'))
 await db.exec(sql('008_sync_email.sql'))
+await db.exec(sql('009_libur.sql'))
 
 const id = (n) => `00000000-0000-0000-0000-00000000000${n}`
 const [ADMIN, GURU, SISWA, SISWA2, GURU2] = [1, 2, 3, 4, 5].map(id)
@@ -148,7 +149,7 @@ await gagal(GURU, `select ajukan_koreksi(hari_ini()-1,'ubah_mode','x')`, [], /Ha
 
 // -- izin susulan (sakit kemarin, surat baru ada hari ini) --
 await assert.rejects(ajukan(SISWA, kemarin, 'izin_susulan', 'demam', { izin: 'sakit' }), /Bukti .* wajib/); ok('izin susulan wajib bukti')
-await assert.rejects(ajukan(SISWA, await tgl(0), 'izin_susulan', 'demam', { izin: 'sakit', bukti: foto(SISWA, 'k1') }), /menu Izin\/Sakit/); ok('hari ini tetap lewat menu Izin/Sakit')
+await assert.rejects(ajukan(SISWA, await tgl(0), 'izin_susulan', 'demam', { izin: 'sakit', bukti: foto(SISWA, 'k1') }), /menu Izin\/Libur/); ok('hari ini tetap lewat menu Izin/Libur')
 await assert.rejects(ajukan(SISWA, await tgl(20), 'izin_susulan', 'demam', { izin: 'sakit', bukti: foto(SISWA, 'k1') }), /maksimal 14 hari/); ok('batas mundur 14 hari')
 await assert.rejects(ajukan(SISWA, await tgl(1) , 'izin_susulan', '  ', { izin: 'sakit', bukti: foto(SISWA, 'k1') }), /Alasan wajib/); ok('alasan wajib diisi')
 await assert.rejects(ajukan(SISWA, kemarin, 'izin_susulan', 'demam', { izin: 'bolos', bukti: foto(SISWA, 'k1') }), /tidak valid/); ok('jenis izin divalidasi')
@@ -272,5 +273,31 @@ await assert.rejects(ajukan(SISWA, kemarin, 'lupa_absen', 'lagi', { mode: 'WFO',
 // ---- 008: sinkronisasi email auth.users -> public.users ----
 await db.query(`update auth.users set email = 'budi.baru@gmail.com' where id = $1`, [SISWA])
 assert.equal((await db.query(`select email from users where id = $1`, [SISWA])).rows[0].email, 'budi.baru@gmail.com'); ok('perubahan email di auth.users tersinkron ke public.users')
+
+// ---- 009: hari libur fleksibel ----
+await gagal(SISWA, `insert into hari_libur (tanggal,keterangan) values (hari_ini(),'Libur')`, [], /row-level security/)
+await gagal(GURU, `insert into hari_libur (tanggal,keterangan) values (hari_ini(),'Libur')`, [], /row-level security/)
+const [hl] = await as(ADMIN, `insert into hari_libur (tanggal,keterangan) values (hari_ini(),'Hari Raya') returning id`)
+assert.equal((await as(SISWA, `select keterangan from hari_libur where id=$1`, [hl.id]))[0].keterangan, 'Hari Raya'); ok('hari_libur hanya bisa dikelola admin dan terbaca siswa/guru')
+await as(ADMIN, `delete from hari_libur where id=$1`, [hl.id])
+
+await gagal(GURU2, `select atur_hari_kerja_industri($1, array[1,2,3,4,5,6]::smallint[])`, [ind.id], /Bukan industri/)
+await gagal(SISWA, `select atur_hari_kerja_industri($1, array[1,2,3,4,5,6]::smallint[])`, [ind.id], /Tidak berwenang/)
+await gagal(GURU, `select atur_hari_kerja_industri($1, array[]::smallint[])`, [ind.id], /minimal satu/)
+await as(GURU, `select atur_hari_kerja_industri($1, array[6,1,2,3,4,5,6]::smallint[])`, [ind.id])
+assert.deepEqual((await as(ADMIN, `select hari_kerja from industri where id=$1`, [ind.id]))[0].hari_kerja, [1,2,3,4,5,6]); ok('guru bisa mengatur hari_kerja industri bimbingannya')
+
+await db.exec(`delete from absensi; delete from koreksi_absensi`)
+await assert.rejects(as(SISWA, `select ajukan_izin('sakit', null, 'demam')`), /Foto tidak valid/)
+const [lib] = await as(SISWA, `select * from ajukan_izin('libur', null, 'Jadwal off shift mingguan')`)
+assert.equal(lib.status_kehadiran, 'libur'); assert.equal(lib.status_validasi, 'pending'); ok('siswa bisa ajukan libur tanpa foto bukti')
+await as(GURU, `select validasi_izin($1, 'disetujui', null)`, [lib.id])
+assert.equal((await as(SISWA, `select status_validasi from v_absensi where id=$1`, [lib.id]))[0].status_validasi, 'disetujui'); ok('guru bisa menyetujui pengajuan libur')
+
+await db.exec(`delete from absensi`)
+const [klb] = await ajukan(SISWA, kemarin, 'izin_susulan', 'Perusahaan tutup mendadak', { izin: 'libur' })
+await as(GURU, `select proses_koreksi($1, 'disetujui')`, [klb.id])
+const [abLib] = await as(SISWA, `select status_kehadiran, status_validasi, dikoreksi from v_absensi where tanggal=$1`, [kemarin])
+assert.equal(abLib.status_kehadiran, 'libur'); assert.equal(abLib.status_validasi, 'disetujui'); assert.equal(abLib.dikoreksi, true); ok('koreksi libur susulan tanpa foto disetujui')
 
 console.log(`\nSemua ${n} pengujian lulus.`)

@@ -32,7 +32,7 @@ const menuGuru = [
 ]
 const menuSiswa = [
   { to: '/siswa', end: true, label: 'Absen', icon: Home },
-  { to: '/siswa/izin', label: 'Izin/Sakit', icon: MailPlus },
+  { to: '/siswa/izin', label: 'Izin/Libur', icon: MailPlus },
   { to: '/siswa/riwayat', label: 'Riwayat', icon: ClipboardList },
   { to: '/siswa/koreksi', label: 'Koreksi', icon: PencilLine },
 ]

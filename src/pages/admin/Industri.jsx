@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2, Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { ambil, useData } from '../../lib/data'
-import { NAMA_HARI } from '../../lib/date'
+import { NAMA_HARI, ringkasHari } from '../../lib/date'
 import { hitungJarak } from '../../lib/haversine'
 import MapPicker from '../../components/MapPicker'
 import { Alert, Button, Field, JumlahData, KotakCari, Loading, Modal, Table, cocok, inputCls } from '../../components/ui'
@@ -17,21 +17,6 @@ function parseKoordinat(teks) {
   if (!m) return null
   const lat = +m[1], lng = +m[2]
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat: +lat.toFixed(7), lng: +lng.toFixed(7) } : null
-}
-
-/** [1,2,3,4,5] -> "Sen–Jum"; [1,3,5] -> "Sen, Rab, Jum"; semua -> "Setiap hari". */
-function ringkasHari(hari) {
-  const h = [...new Set(hari)].sort((a, b) => a - b)
-  if (h.length === 7) return 'Setiap hari'
-  const rentang = []
-  for (const x of h) {
-    const akhir = rentang[rentang.length - 1]
-    if (akhir && x === akhir[akhir.length - 1] + 1) akhir.push(x)
-    else rentang.push([x])
-  }
-  return rentang.map((r) => (r.length >= 3
-    ? `${NAMA_HARI[r[0] - 1]}–${NAMA_HARI[r[r.length - 1] - 1]}`
-    : r.map((x) => NAMA_HARI[x - 1]).join(', '))).join(', ')
 }
 
 /** Radius absen dari luas lokasi hasil pencarian: jarak titik ke sudut kotak batas, dibulatkan 10 m, dibatasi 100-500 m. */

@@ -37,6 +37,7 @@ export default function Laporan() {
     Hadir: tampil.filter((r) => r.status_kehadiran === 'hadir').length,
     'Izin (ACC)': tampil.filter((r) => r.status_kehadiran === 'izin' && r.status_validasi === 'disetujui').length,
     'Sakit (ACC)': tampil.filter((r) => r.status_kehadiran === 'sakit' && r.status_validasi === 'disetujui').length,
+    'Libur (ACC)': tampil.filter((r) => r.status_kehadiran === 'libur' && r.status_validasi === 'disetujui').length,
     'Tidak absen pulang': tampil.filter((r) => r.status_pulang === 'Tidak Absen Pulang').length,
   }
   const pilihMinggu = (e) => {
@@ -77,7 +78,7 @@ export default function Laporan() {
         {select('jurusan', 'Jurusan')}
       </Card>
 
-      <dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-4 print:hidden">
+      <dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-3 lg:grid-cols-5 print:hidden">
         {Object.entries(jumlah).map(([k, v]) => (
           <div key={k} className={`rounded-3xl border p-4 ${k === 'Tidak absen pulang' && v > 0 ? 'border-red-300 bg-red-50 text-red-800' : 'border-black/5 bg-surface'}`}>
             <dt className="flex items-center gap-1 text-xs text-neutral-600">{k === 'Tidak absen pulang' && v > 0 && <CircleX className="size-3.5 text-red-800" aria-hidden="true" />}{k}</dt>

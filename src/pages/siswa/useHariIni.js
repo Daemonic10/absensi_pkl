@@ -8,12 +8,14 @@ export function useHariIni() {
   const { profil, tz } = useAuth()
   const hariIni = tanggalDi(tz)
   const hasil = useData(async () => {
-    const [penempatan, sekolah] = await Promise.all([
+    const [penempatan, sekolah, liburList, absen] = await Promise.all([
       ambil(supabase.from('penempatan_pkl').select('*, industri(*), guru:users!penempatan_pkl_guru_id_fkey(nama)').eq('siswa_id', profil.id).maybeSingle()),
       ambil(supabase.from('pengaturan_sekolah').select('*').single()),
+      ambil(supabase.from('hari_libur').select('*').eq('tanggal', hariIni)),
+      ambil(supabase.from('v_absensi').select('*').eq('siswa_id', profil.id).eq('tanggal', hariIni).maybeSingle()),
     ])
-    const absen = await ambil(supabase.from('v_absensi').select('*').eq('siswa_id', profil.id).eq('tanggal', hariIni).maybeSingle())
-    return { penempatan, sekolah, absen }
+    const libur = liburList.find((l) => l.industri_id === penempatan?.industri_id) || liburList.find((l) => !l.industri_id) || null
+    return { penempatan, sekolah, absen, libur }
   }, [hariIni])
 
   const p = hasil.data?.penempatan

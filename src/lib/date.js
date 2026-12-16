@@ -19,3 +19,19 @@ export function geserHari(iso, n) {
 export const seninDari = (iso) => geserHari(iso, 1 - hariIso(iso))
 
 export const NAMA_HARI = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+
+/** [1,2,3,4,5] -> "Sen–Jum"; [1,3,5] -> "Sen, Rab, Jum"; semua -> "Setiap hari". */
+export function ringkasHari(hari = []) {
+  const h = [...new Set(hari)].sort((a, b) => a - b)
+  if (!h.length) return '-'
+  if (h.length === 7) return 'Setiap hari'
+  const rentang = []
+  for (const x of h) {
+    const akhir = rentang[rentang.length - 1]
+    if (akhir && x === akhir[akhir.length - 1] + 1) akhir.push(x)
+    else rentang.push([x])
+  }
+  return rentang.map((r) => (r.length >= 3
+    ? `${NAMA_HARI[r[0] - 1]}–${NAMA_HARI[r[r.length - 1] - 1]}`
+    : r.map((x) => NAMA_HARI[x - 1]).join(', '))).join(', ')
+}

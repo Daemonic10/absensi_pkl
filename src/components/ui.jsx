@@ -148,7 +148,8 @@ export function FotoLink({ path, label = 'Foto' }) {
 export function StatusKehadiran({ r }) {
   if (r.status_kehadiran === 'hadir') return <Badge warna="green">Hadir · {labelMode(r.mode_kerja)}</Badge>
   const v = { pending: ['amber', 'menunggu', Hourglass], disetujui: ['blue', 'ACC'], ditolak: ['red', 'ditolak'] }[r.status_validasi] || []
-  return <Badge warna={v[0]} ikon={v[2]}>{r.status_kehadiran === 'sakit' ? 'Sakit' : 'Izin'} · {v[1]}</Badge>
+  const label = { sakit: 'Sakit', izin: 'Izin', libur: 'Libur' }[r.status_kehadiran] || r.status_kehadiran
+  return <Badge warna={v[0]} ikon={v[2]}>{label} · {v[1]}</Badge>
 }
 
 /** Penanda absen masuk di luar radius (hanya muncul bila ditandai server). */

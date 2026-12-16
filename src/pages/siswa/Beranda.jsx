@@ -19,7 +19,7 @@ export default function Beranda() {
   const { data, error, loading, muat, hariIni, terkunci } = useHariIni()
   if (loading) return <Loading />
   if (error) return <Alert>{error}</Alert>
-  const { penempatan: p, sekolah, absen: a } = data
+  const { penempatan: p, sekolah, absen: a, libur } = data
   const bisaMasuk = !a || a.status_validasi === 'ditolak'
 
   return (
@@ -45,6 +45,7 @@ export default function Beranda() {
         </Card>
       ) : bisaMasuk ? (
         <>
+          {libur && <Alert warna="blue">Hari ini libur: <b>{libur.keterangan}</b>. Jika Anda tetap masuk bekerja, silakan absen seperti biasa.</Alert>}
           {a && <Alert warna="red">Pengajuan {a.status_kehadiran} hari ini ditolak.{a.catatan_validasi && <> Alasan guru: <b>{a.catatan_validasi}</b>.</>} Silakan absen masuk atau ajukan ulang.</Alert>}
           <FormAbsen jenis="masuk" industri={p.industri} sekolah={sekolah} selesai={muat} />
         </>

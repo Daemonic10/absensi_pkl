@@ -4,7 +4,7 @@ React (Vite) + Tailwind CSS + Supabase, siap deploy di Vercel.
 
 ## 1. Siapkan Supabase
 1. Buat project baru di supabase.com.
-2. **SQL Editor**: jalankan berurutan isi `supabase/migrations/001_schema.sql` sampai `008_sync_email.sql`.
+2. **SQL Editor**: jalankan berurutan isi `supabase/migrations/001_schema.sql` sampai `009_libur.sql`.
    - Bila `003_cron.sql` gagal, aktifkan ekstensi **pg_cron** di Database > Extensions lalu jalankan lagi.
 3. **Authentication > Sign In / Providers**: matikan **Allow new users to sign up** (akun hanya dibuat admin).
 4. **Custom SMTP (disarankan):** jika user mengubah email sendiri lewat pengaturan akun (mis. ke `@gmail.com` baru), aktifkan **Custom SMTP** di **Project Settings > Authentication > SMTP Settings** agar tidak terkena batas kirim email bawaan Supabase (`email rate limit exceeded`).
@@ -43,7 +43,7 @@ Login: ketik email akun (mis. `nama@gmail.com`), atau username jika akun memakai
 absensi-pkl/
 ├── api/users.js               # serverless: kelola akun (service role)
 ├── supabase/
-│   ├── migrations/            # 001 skema+RLS, 002 storage, 003 cron, 004-008 fitur lanjutan
+│   ├── migrations/            # 001 skema+RLS, 002 storage, 003 cron, 004-009 fitur lanjutan
 │   └── tests/rls.test.mjs     # npm test
 └── src/
     ├── lib/                   # supabaseClient, haversine, image, date, data, mode, koreksi
@@ -63,7 +63,9 @@ Rekap admin dan laporan guru memakai `components/Laporan.jsx`.
 - Bucket foto privat, dibuka lewat signed URL.
 - PDF memakai dialog cetak browser (pilih **Simpan sebagai PDF**).
 - Izin yang ditolak boleh diganti absen masuk atau pengajuan ulang di hari yang sama.
-- Peringatan "belum absen" hanya muncul pada hari kerja industri dalam periode PKL.
+- Peringatan "belum absen" hanya muncul pada hari kerja industri dalam periode PKL (di luar tanggal di `hari_libur`).
+- Guru dapat mengatur hari kerja rutin industri tempat siswa bimbingannya PKL.
+- Siswa yang shift atau perusahaannya tutup mendadak dapat mengajukan **Libur** (bukti foto opsional) untuk disetujui guru, terpisah dari **Izin/Sakit**.
 
 ## Batasan yang perlu diketahui
 - **GPS palsu** (fake GPS) tidak bisa dideteksi aplikasi web. Cocokkan dengan foto selfie.
@@ -72,7 +74,7 @@ Rekap admin dan laporan guru memakai `components/Laporan.jsx`.
 - **Kapasitas:** pada 200 KB per foto, 1 GB memuat sekitar 5.000 foto. 100 siswa x 2 foto x 22 hari
   = 4.400 foto (hingga ±880 MB) per bulan. Kecilkan `OPSI_KOMPRESI` di `src/lib/image.js`,
   arsipkan foto lama, atau pakai paket berbayar.
-- Hari libur nasional belum dikenali, dan "alpa" tidak dihitung otomatis.
+- "Alpa" tidak dihitung otomatis; hari libur nasional/khusus diinput admin di menu **Sekolah**.
 - Guru hanya melihat riwayat siswa yang saat ini menjadi bimbingannya.
 - Satu siswa memiliki satu penempatan. Jika pindah industri, riwayat lama tetap mencatat industri lama.
 - Tile peta OpenStreetMap punya kebijakan pemakaian wajar.

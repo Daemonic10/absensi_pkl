@@ -26,7 +26,7 @@ export default function Validasi() {
   return (
     <div className="mx-auto max-w-2xl space-y-3">
       <div className="flex flex-wrap gap-2">
-        {[['izin', 'Izin / Sakit'], ['jurnal', 'Jurnal'], ['koreksi', 'Koreksi']].map(([k, label]) => (
+        {[['izin', 'Izin / Libur'], ['jurnal', 'Jurnal'], ['koreksi', 'Koreksi']].map(([k, label]) => (
           <Button key={k} variant={tab === k ? 'primary' : 'secondary'} onClick={() => setTab(k)}>{label} ({data?.[k].length || 0})</Button>
         ))}
       </div>
@@ -110,7 +110,7 @@ export function DetailKoreksi({ r, tz }) {
         </>
       )}
       {r.jenis === 'izin_susulan' && (
-        <p>Mengajukan <b>{r.jenis_izin === 'sakit' ? 'sakit' : 'izin'}</b> untuk tanggal ini. Bila disetujui, tanggal tersebut tercatat {r.jenis_izin} (ACC).</p>
+        <p>Mengajukan <b>{r.jenis_izin === 'sakit' ? 'sakit' : r.jenis_izin === 'libur' ? 'libur (shift / tutup)' : 'izin'}</b> untuk tanggal ini. Bila disetujui, tanggal tersebut tercatat {r.jenis_izin} (ACC).</p>
       )}
       {r.jenis === 'ubah_mode' && (
         <p>Ubah mode kerja dari <b>{labelMode(r.mode_saat_ini)}</b> menjadi <b>{labelMode(r.mode_baru)}</b>. Penanda radius dihitung ulang dari koordinat saat absen.</p>

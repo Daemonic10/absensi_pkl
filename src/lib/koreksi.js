@@ -3,7 +3,7 @@ import { geserHari } from './date'
 // Jenis koreksi absensi (harus sama dengan check constraint di migrasi 006).
 export const JENIS_KOREKSI = {
   lupa_absen: { label: 'Lupa absen masuk', ket: 'Hadir bekerja, tetapi tidak sempat absen di hari itu' },
-  izin_susulan: { label: 'Izin / sakit susulan', ket: 'Sakit atau izin di hari yang sudah lewat, suratnya baru ada sekarang' },
+  izin_susulan: { label: 'Izin / sakit / libur susulan', ket: 'Sakit, izin, atau libur shift/tutup di hari yang sudah lewat' },
   ubah_mode: { label: 'Salah mode kerja', ket: 'Salah memilih WFO / WFH Sekolah / WFH Rumah saat absen masuk' },
   ganti_foto: { label: 'Salah foto absen masuk', ket: 'Foto absen masuk salah atau buram' },
   lengkapi_pulang: { label: 'Lupa jurnal / absen pulang', ket: 'Tidak sempat mengisi jurnal dan absen pulang di hari itu' },

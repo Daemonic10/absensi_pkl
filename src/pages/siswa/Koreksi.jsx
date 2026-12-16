@@ -72,8 +72,8 @@ export default function Koreksi() {
 
 function alasanKosong(absen, tanggal, hariIni, min, max) {
   if (tanggal < min || tanggal > max) return `Pilih tanggal antara ${formatTanggal(min)} dan ${formatTanggal(max)} (dalam periode PKL dan maksimal ${BATAS_HARI_KOREKSI} hari ke belakang).`
-  if (!absen && tanggal >= hariIni) return 'Belum ada absensi hari ini. Untuk hari ini gunakan menu Absen atau Izin/Sakit.'
-  if (absen && absen.status_kehadiran !== 'hadir' && absen.status_validasi === 'pending') return 'Izin/sakit pada tanggal ini masih menunggu guru. Tunggu hasilnya lebih dulu.'
+  if (!absen && tanggal >= hariIni) return 'Belum ada absensi hari ini. Untuk hari ini gunakan menu Absen atau Izin/Libur.'
+  if (absen && absen.status_kehadiran !== 'hadir' && absen.status_validasi === 'pending') return 'Pengajuan pada tanggal ini masih menunggu guru. Tunggu hasilnya lebih dulu.'
   if (absen && absen.status_kehadiran !== 'hadir') return `Tanggal ini sudah tercatat ${absen.status_kehadiran}${absen.status_validasi === 'disetujui' ? ' (ACC)' : ''}. Tidak ada yang perlu dikoreksi.`
   return 'Tidak ada koreksi yang bisa diajukan untuk tanggal ini.'
 }
@@ -95,7 +95,7 @@ function FormKoreksi({ tanggal, absen, industriId, tersedia, jenis, onJenis, sel
   const lupa = jenis === 'lupa_absen'
   const perluJam = lupa || jenis === 'lengkapi_pulang'
   const perluJurnal = lupa || (jenis === 'lengkapi_pulang' && !absen?.jurnal_id)
-  const buktiWajib = lupa || jenis === 'izin_susulan' || jenis === 'ganti_foto'
+  const buktiWajib = lupa || (jenis === 'izin_susulan' && izin !== 'libur') || jenis === 'ganti_foto'
 
   const kirim = async (e) => {
     e.preventDefault()
@@ -140,7 +140,9 @@ function FormKoreksi({ tanggal, absen, industriId, tersedia, jenis, onJenis, sel
       {jenis === 'izin_susulan' && (
         <Field label="Jenis">
           <select className={inputCls} value={izin} onChange={(e) => setIzin(e.target.value)}>
-            <option value="sakit">Sakit</option><option value="izin">Izin</option>
+            <option value="sakit">Sakit</option>
+            <option value="izin">Izin</option>
+            <option value="libur">Libur (Shift / Perusahaan Tutup)</option>
           </select>
         </Field>
       )}
@@ -169,7 +171,7 @@ function FormKoreksi({ tanggal, absen, industriId, tersedia, jenis, onJenis, sel
       <Field label="Alasan *"><textarea rows={3} required className={inputCls} value={alasan} onChange={(e) => setAlasan(e.target.value)} placeholder="Jelaskan apa yang terjadi" /></Field>
 
       <KameraInput file={foto} onChange={setFoto}
-        label={lupa ? 'Foto bukti kehadiran (wajib)' : jenis === 'ganti_foto' ? 'Ambil foto pengganti' : jenis === 'izin_susulan' ? 'Foto surat izin / dokter' : 'Foto bukti (opsional)'}
+        label={lupa ? 'Foto bukti kehadiran (wajib)' : jenis === 'ganti_foto' ? 'Ambil foto pengganti' : jenis === 'izin_susulan' ? (izin === 'libur' ? 'Foto bukti jadwal / info DUDI (opsional)' : 'Foto surat izin / dokter') : 'Foto bukti (opsional)'}
         capture={jenis === 'ganti_foto' ? 'user' : 'environment'} harusBaru={jenis === 'ganti_foto'} />
 
       <Button type="submit" className="min-h-12 w-full" loading={sibuk}>Kirim Koreksi</Button>
