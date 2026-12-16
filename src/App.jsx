@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { BarChart3, Building2, ClipboardList, FileCheck2, GraduationCap, Home, MailPlus, Radio, School, UserCog, Users } from 'lucide-react'
+import { BarChart3, Building2, ClipboardList, FileCheck2, GraduationCap, Home, MailPlus, PencilLine, Radio, School, UserCog, Users } from 'lucide-react'
 import ProtectedRoute from './components/ProtectedRoute'
 import Layout from './components/Layout'
 import Login from './pages/Login'
@@ -15,6 +15,7 @@ const Validasi = lazy(() => import('./pages/guru/Validasi'))
 const Beranda = lazy(() => import('./pages/siswa/Beranda'))
 const Izin = lazy(() => import('./pages/siswa/Izin'))
 const Riwayat = lazy(() => import('./pages/siswa/Riwayat'))
+const Koreksi = lazy(() => import('./pages/siswa/Koreksi'))
 
 const menuAdmin = [
   { to: '/admin', end: true, label: 'Rekap', icon: BarChart3 },
@@ -33,6 +34,7 @@ const menuSiswa = [
   { to: '/siswa', end: true, label: 'Absen', icon: Home },
   { to: '/siswa/izin', label: 'Izin/Sakit', icon: MailPlus },
   { to: '/siswa/riwayat', label: 'Riwayat', icon: ClipboardList },
+  { to: '/siswa/koreksi', label: 'Koreksi', icon: PencilLine },
 ]
 
 export default function App() {
@@ -61,6 +63,7 @@ export default function App() {
           <Route index element={<Beranda />} />
           <Route path="izin" element={<Izin />} />
           <Route path="riwayat" element={<Riwayat />} />
+          <Route path="koreksi" element={<Koreksi />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/login" replace />} />

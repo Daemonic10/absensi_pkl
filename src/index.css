@@ -33,6 +33,11 @@ img, svg, video { max-width: 100%; }
 .rtable td, .rtable th { padding: .75rem 1rem; vertical-align: top; }
 .rtable tbody tr + tr { border-top: 1px solid rgb(0 0 0 / .05); }
 .rtable tbody tr:hover { background: rgb(255 255 255 / .55); }
+/* Penanda baris bermasalah: garis tebal di kiri + latar tipis (merah = gagal, oranye = perlu dicek) */
+.rtable tbody tr.row-bahaya { background: #FEF2F2; box-shadow: inset 4px 0 0 #DC2626; }
+.rtable tbody tr.row-waspada { background: #FFF7ED; box-shadow: inset 4px 0 0 #EA580C; }
+.rtable tbody tr.row-bahaya:hover { background: #FEE2E2; }
+.rtable tbody tr.row-waspada:hover { background: #FFEDD5; }
 @media (max-width: 767px) {
   .rtable { display: block; }
   .rtable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

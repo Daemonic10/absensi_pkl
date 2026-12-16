@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Printer } from 'lucide-react'
+import { CircleX, Printer } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { ambilSemua, ambil, useData } from '../lib/data'
 import { useAuth } from '../context/AuthContext'
 import { formatTanggal, geserHari, jamDi, seninDari, tanggalDi } from '../lib/date'
 import { labelMode } from '../lib/mode'
-import { Alert, Badge, Button, Card, Field, FotoLink, Loading, LuarRadius, StatusKehadiran, Table, inputCls } from './ui'
+import { Alert, Badge, Button, Card, Dikoreksi, Field, FotoLink, Loading, LuarRadius, StatusKehadiran, Table, inputCls, kelasBaris } from './ui'
 
 /** Rekap absensi + filter + cetak. Cakupan data ditentukan RLS (admin: semua, guru: bimbingan). */
 export default function Laporan() {
@@ -79,8 +79,8 @@ export default function Laporan() {
 
       <dl className="grid grid-cols-2 gap-3 tabular-nums sm:grid-cols-4 print:hidden">
         {Object.entries(jumlah).map(([k, v]) => (
-          <div key={k} className="rounded-3xl border border-black/5 bg-surface p-4">
-            <dt className="text-xs text-neutral-600">{k}</dt>
+          <div key={k} className={`rounded-3xl border p-4 ${k === 'Tidak absen pulang' && v > 0 ? 'border-red-300 bg-red-50 text-red-800' : 'border-black/5 bg-surface'}`}>
+            <dt className="flex items-center gap-1 text-xs text-neutral-600">{k === 'Tidak absen pulang' && v > 0 && <CircleX className="size-3.5 text-red-800" aria-hidden="true" />}{k}</dt>
             <dd className="mt-2 text-4xl font-semibold leading-none tracking-tight">{v}</dd>
           </div>
         ))}
@@ -92,7 +92,7 @@ export default function Laporan() {
           {/* HP: daftar kartu */}
           <ul className="grid gap-3 md:hidden print:hidden">
             {tampil.map((r) => (
-              <li key={r.id} className="space-y-3 rounded-3xl border border-black/5 bg-surface p-4">
+              <li key={r.id} className={`space-y-3 rounded-3xl border p-4 ${{ 'row-bahaya': 'border-red-300 bg-red-50', 'row-waspada': 'border-orange-300 bg-orange-50' }[kelasBaris(r)] || 'border-black/5 bg-surface'}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{r.nama_siswa}</p>
@@ -102,6 +102,7 @@ export default function Laporan() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusKehadiran r={r} />
+                  <Dikoreksi r={r} />
                   <FotoLink path={r.bukti_izin} label="Surat" />
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -132,11 +133,11 @@ export default function Laporan() {
           <div className="hidden md:block print:hidden">
             <Table kolom={['Tanggal', 'Siswa', 'Industri', 'Status', 'Masuk', 'Pulang', 'Jurnal']} kosong={!tampil.length}>
               {tampil.map((r) => (
-                <tr key={r.id}>
+                <tr key={r.id} className={kelasBaris(r)}>
                   <td className="whitespace-nowrap">{formatTanggal(r.tanggal)}</td>
                   <td><span className="font-medium">{r.nama_siswa}</span><div className="text-xs text-neutral-500">{r.kelas} {r.jurusan}</div></td>
                   <td>{r.nama_industri || '-'}</td>
-                  <td><StatusKehadiran r={r} /><div><FotoLink path={r.bukti_izin} label="Surat" /></div></td>
+                  <td><StatusKehadiran r={r} /><Dikoreksi r={r} /><div><FotoLink path={r.bukti_izin} label="Surat" /></div></td>
                   <td>{jamDi(tz, r.jam_masuk)}<LuarRadius r={r} /><div><FotoLink path={r.foto_masuk} label="Foto masuk" /></div></td>
                   <td>{r.status_pulang === 'Tidak Absen Pulang' ? <Badge warna="red">{r.status_pulang}</Badge> : jamDi(tz, r.jam_pulang)}<div><FotoLink path={r.foto_pulang} label="Foto pulang" /></div></td>
                   <td className="max-w-xs">{r.kegiatan || r.keterangan || '-'}</td>
@@ -163,7 +164,7 @@ export default function Laporan() {
             {tampil.map((r, i) => (
               <tr key={r.id} className="break-inside-avoid">
                 <td>{i + 1}</td><td>{formatTanggal(r.tanggal)}</td><td>{r.nama_siswa}</td><td>{r.nama_industri}</td>
-                <td>{r.status_kehadiran === 'hadir' ? `Hadir (${labelMode(r.mode_kerja)})${r.di_luar_radius ? ', luar radius' : ''}` : `${r.status_kehadiran} (${r.status_validasi})`}</td>
+                <td>{r.status_kehadiran === 'hadir' ? `Hadir (${labelMode(r.mode_kerja)})${r.di_luar_radius ? ', luar radius' : ''}${r.dikoreksi ? ', dikoreksi' : ''}` : `${r.status_kehadiran} (${r.status_validasi})`}</td>
                 <td>{jamDi(tz, r.jam_masuk)}</td>
                 <td>{r.status_pulang === 'Tidak Absen Pulang' ? 'Tidak absen' : jamDi(tz, r.jam_pulang)}</td>
                 <td>{r.kegiatan || r.keterangan}</td>

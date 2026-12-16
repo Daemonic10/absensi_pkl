@@ -23,6 +23,7 @@ await db.exec(sql('001_schema.sql'))
 await db.exec(sql('002_storage.sql'))
 await db.exec(sql('004_mode_kerja.sql'))
 await db.exec(sql('005_di_luar_radius.sql'))
+await db.exec(sql('006_koreksi_dan_catatan.sql'))
 
 const id = (n) => `00000000-0000-0000-0000-00000000000${n}`
 const [ADMIN, GURU, SISWA, SISWA2, GURU2] = [1, 2, 3, 4, 5].map(id)
@@ -92,8 +93,13 @@ await db.exec(`delete from absensi`)
 await as(SISWA, `select ajukan_izin('sakit',$1,'demam')`, [foto(SISWA, 'izin')])
 await assert.rejects(masuk(), /sudah absen/)
 const [z] = await as(SISWA, `select id from absensi`)
-await as(GURU, `select validasi_izin($1,'ditolak')`, [z.id])
+await gagal(GURU, `select validasi_izin($1,'ditolak')`, [z.id], /Alasan penolakan wajib/)
+await gagal(GURU, `select validasi_izin($1,'ditolak','   ')`, [z.id], /Alasan penolakan wajib/); ok('menolak izin wajib disertai alasan')
+await gagal(GURU2, `select validasi_izin($1,'ditolak','x')`, [z.id], /Tidak berwenang/)
+await as(GURU, `select validasi_izin($1,'ditolak','Surat dokter tidak terbaca')`, [z.id])
+assert.equal((await as(SISWA, `select catatan_validasi from v_absensi`))[0].catatan_validasi, 'Surat dokter tidak terbaca'); ok('siswa bisa membaca alasan penolakan')
 await masuk(); ok('izin yang ditolak bisa diganti absen masuk')
+assert.equal((await as(SISWA, `select catatan_validasi from v_absensi`))[0].catatan_validasi, null); ok('catatan penolakan dibersihkan setelah diganti absen masuk')
 
 await db.exec(`update absensi set tanggal = hari_ini()-1`)
 assert.equal((await as(SISWA, `select status_pulang from v_absensi`))[0].status_pulang, 'Tidak Absen Pulang')
@@ -120,5 +126,128 @@ await db.exec(`delete from absensi`)
 const [lama] = await mode('WFH', -6.3, 106.9)
 assert.equal(lama.mode_kerja, 'WFH_SEKOLAH'); ok("nama lama 'WFH' diperlakukan sebagai WFH_SEKOLAH")
 await assert.rejects(db.query(`update absensi set mode_kerja = 'WFH'`), /check/); ok('constraint hanya menerima tiga mode')
+
+// ---- 006: koreksi kesalahan manusia ----
+await db.exec(`delete from absensi`)
+const sisip = (hari, mode = 'WFO', lat = -6.2, lng = 106.8, jam = '08:00') => db.query(
+  `insert into absensi (penempatan_id, industri_id, tanggal, mode_kerja, status_kehadiran, jam_masuk, lat_masuk, long_masuk, foto_masuk, jarak_masuk, di_luar_radius)
+   select id, industri_id, hari_ini()-$1::int, $2, 'hadir', ((hari_ini()-$1::int) + $6::time) at time zone 'Asia/Jakarta', $3::float8, $4::float8, $5, ${lat === null ? 'null' : '0'}, ${lat === null ? 'null' : 'false'}
+   from penempatan_pkl where siswa_id = '${SISWA}' returning id`, [hari, mode, lat, lng, `${SISWA}/lama-${hari}.jpg`, jam])
+await upload(SISWA, 'k1'); await upload(SISWA, 'k2'); await upload(SISWA, 'k3'); await upload(SISWA, 'k4')
+const ajukan = (uid, tgl, jenis, alasan, extra = {}) => as(uid,
+  `select * from ajukan_koreksi($1::date, $2, $3, $4, $5, $6, $7::time, $8, $9)`,
+  [tgl, jenis, alasan, extra.bukti ?? null, extra.mode ?? null, extra.izin ?? null, extra.jam ?? null, extra.kegiatan ?? null, extra.kendala ?? null])
+const tgl = async (n) => (await db.query(`select (hari_ini()-$1::int)::text d`, [n])).rows[0].d
+const kemarin = await tgl(1)
+
+// siswa tidak bisa menulis langsung; guru lain tidak melihat
+await gagal(SISWA, `insert into koreksi_absensi (penempatan_id,tanggal,jenis,alasan) select id, hari_ini(), 'ubah_mode','x' from penempatan_pkl`, [], /permission denied|row-level security/); ok('siswa tidak bisa insert koreksi langsung')
+await gagal(GURU, `select ajukan_koreksi(hari_ini()-1,'ubah_mode','x')`, [], /Hanya untuk siswa/); ok('guru tidak bisa mengajukan koreksi')
+
+// -- izin susulan (sakit kemarin, surat baru ada hari ini) --
+await assert.rejects(ajukan(SISWA, kemarin, 'izin_susulan', 'demam', { izin: 'sakit' }), /Bukti .* wajib/); ok('izin susulan wajib bukti')
+await assert.rejects(ajukan(SISWA, await tgl(0), 'izin_susulan', 'demam', { izin: 'sakit', bukti: foto(SISWA, 'k1') }), /menu Izin\/Sakit/); ok('hari ini tetap lewat menu Izin/Sakit')
+await assert.rejects(ajukan(SISWA, await tgl(20), 'izin_susulan', 'demam', { izin: 'sakit', bukti: foto(SISWA, 'k1') }), /maksimal 14 hari/); ok('batas mundur 14 hari')
+await assert.rejects(ajukan(SISWA, await tgl(1) , 'izin_susulan', '  ', { izin: 'sakit', bukti: foto(SISWA, 'k1') }), /Alasan wajib/); ok('alasan wajib diisi')
+await assert.rejects(ajukan(SISWA, kemarin, 'izin_susulan', 'demam', { izin: 'bolos', bukti: foto(SISWA, 'k1') }), /tidak valid/); ok('jenis izin divalidasi')
+await assert.rejects(ajukan(SISWA, kemarin, 'izin_susulan', 'demam', { izin: 'sakit', bukti: `${SISWA}/${today}/tidak-ada.jpg` }), /Foto tidak valid/); ok('bukti harus file yang benar-benar terunggah')
+const [k1] = await ajukan(SISWA, kemarin, 'izin_susulan', 'Demam, surat dokter baru ada hari ini', { izin: 'sakit', bukti: foto(SISWA, 'k1') })
+assert.equal(k1.status, 'pending'); ok('siswa mengajukan izin susulan untuk kemarin')
+await assert.rejects(ajukan(SISWA, kemarin, 'izin_susulan', 'lagi', { izin: 'sakit', bukti: foto(SISWA, 'k2') }), /masih menunggu/); ok('tidak bisa mengajukan ganda untuk tanggal & jenis yang sama')
+assert.equal((await as(SISWA, `select * from v_koreksi`)).length, 1)
+assert.equal((await as(GURU, `select * from v_koreksi`))[0].nama_siswa, 'budi')
+assert.equal((await as(GURU2, `select * from v_koreksi`)).length, 0)
+assert.equal((await as(SISWA2, `select * from v_koreksi`)).length, 0); ok('koreksi hanya terlihat siswa itu sendiri dan pembimbingnya')
+await gagal(GURU2, `select proses_koreksi($1,'disetujui')`, [k1.id], /Tidak berwenang/)
+await gagal(SISWA, `select proses_koreksi($1,'disetujui')`, [k1.id], /Tidak berwenang/); ok('hanya pembimbing yang bisa memproses koreksi')
+await gagal(GURU, `select proses_koreksi($1,'ditolak')`, [k1.id], /Alasan penolakan wajib/); ok('menolak koreksi wajib alasan')
+await as(GURU, `select proses_koreksi($1,'disetujui','Surat sudah saya lihat')`, [k1.id])
+const [izinKemarin] = await as(SISWA, `select * from v_absensi where tanggal = hari_ini()-1`)
+assert.equal(izinKemarin.status_kehadiran, 'sakit'); assert.equal(izinKemarin.status_validasi, 'disetujui'); assert.equal(izinKemarin.dikoreksi, true)
+assert.equal(izinKemarin.bukti_izin, foto(SISWA, 'k1')); ok('izin susulan disetujui menjadi absensi sakit (ACC) bertanda dikoreksi')
+await gagal(GURU, `select proses_koreksi($1,'disetujui')`, [k1.id], /sudah diproses/); ok('koreksi tidak bisa diproses dua kali')
+await assert.rejects(ajukan(SISWA, kemarin, 'izin_susulan', 'lagi', { izin: 'izin', bukti: foto(SISWA, 'k2') }), /sudah tercatat/); ok('izin susulan ditolak bila tanggal sudah punya catatan')
+await db.exec(`delete from absensi; delete from koreksi_absensi`)
+
+// -- salah memilih mode kerja --
+const [{ id: absWFO }] = (await sisip(1)).rows
+await assert.rejects(ajukan(SISWA, kemarin, 'ubah_mode', 'salah pilih', { mode: 'WFO' }), /sudah sama/); ok('mode yang sama ditolak')
+await assert.rejects(ajukan(SISWA, kemarin, 'ubah_mode', 'salah pilih', { mode: 'XYZ' }), /tidak valid/); ok('mode tidak dikenal ditolak')
+const [km] = await ajukan(SISWA, kemarin, 'ubah_mode', 'Seharusnya WFH sekolah', { mode: 'WFH_SEKOLAH' })
+await as(GURU, `select proses_koreksi($1,'disetujui')`, [km.id])
+let [ab] = await as(SISWA, `select * from v_absensi`)
+assert.equal(ab.mode_kerja, 'WFH_SEKOLAH'); assert.equal(ab.dikoreksi, true)
+assert.equal(ab.di_luar_radius, true); assert.ok(ab.jarak_masuk > 1000); ok('ubah mode: radius dihitung ulang dari koordinat tercatat (jadi di luar radius sekolah)')
+const [km2] = await ajukan(SISWA, kemarin, 'ubah_mode', 'ternyata WFH rumah', { mode: 'WFH_RUMAH' })
+await as(GURU, `select proses_koreksi($1,'disetujui')`, [km2.id])
+;[ab] = await as(SISWA, `select * from v_absensi`)
+assert.equal(ab.mode_kerja, 'WFH_RUMAH'); assert.equal(ab.di_luar_radius, null); assert.equal(ab.jarak_masuk, null); ok('pindah ke WFH rumah menghapus penanda radius')
+const [{ nilai_lama: nl }] = await db.query(`select nilai_lama from koreksi_absensi where id=$1`, [km.id]).then((r) => r.rows)
+assert.equal(nl.mode_kerja, 'WFO'); ok('nilai sebelum koreksi tersimpan sebagai jejak audit')
+await db.exec(`delete from absensi; delete from koreksi_absensi`)
+await sisip(1, 'WFH_RUMAH', null, null)
+await assert.rejects(ajukan(SISWA, kemarin, 'ubah_mode', 'x', { mode: 'WFO' }), /tidak punya data GPS/); ok('absen tanpa GPS tidak bisa dipindah ke mode berbasis lokasi')
+await db.exec(`delete from absensi; delete from koreksi_absensi`)
+
+// -- salah foto --
+await sisip(1)
+await assert.rejects(ajukan(SISWA, kemarin, 'ganti_foto', 'foto buram'), /Foto pengganti wajib/); ok('ganti foto wajib melampirkan foto baru')
+await db.query(`insert into storage.objects (bucket_id,name) values ('pkl-foto',$1)`, [`${SISWA}/lama-1.jpg`])
+const [kf] = await ajukan(SISWA, kemarin, 'ganti_foto', 'Foto buram', { bukti: foto(SISWA, 'k3') })
+assert.equal((await as(SISWA, `delete from storage.objects where name=$1 returning 1`, [foto(SISWA, 'k3')])).length, 0); ok('foto bukti koreksi tidak bisa dihapus siswa')
+await as(GURU, `select proses_koreksi($1,'disetujui')`, [kf.id])
+;[ab] = await as(SISWA, `select * from v_absensi`)
+assert.equal(ab.foto_masuk, foto(SISWA, 'k3')); assert.equal(ab.dikoreksi, true); ok('foto absen masuk diganti setelah disetujui')
+assert.equal((await as(SISWA, `delete from storage.objects where name=$1 returning 1`, [`${SISWA}/lama-1.jpg`])).length, 0); ok('foto lama tetap tersimpan sebagai jejak audit')
+await db.exec(`delete from absensi; delete from koreksi_absensi`)
+
+// -- lupa jurnal + lupa absen pulang --
+const [{ id: absLupa }] = (await sisip(1)).rows
+assert.equal((await as(SISWA, `select status_pulang from v_absensi`))[0].status_pulang, 'Tidak Absen Pulang')
+await gagal(SISWA, `select simpan_jurnal($1,'kemarin','')`, [absLupa], /hari yang sama/); ok('(kondisi awal) jurnal kemarin memang tidak bisa diisi langsung')
+await assert.rejects(ajukan(SISWA, kemarin, 'lengkapi_pulang', 'lupa', { jam: '17:00' }), /Jurnal belum ada/); ok('jurnal wajib diisi bila belum ada')
+await assert.rejects(ajukan(SISWA, kemarin, 'lengkapi_pulang', 'lupa', { jam: '07:00', kegiatan: 'Belajar' }), /sebelum jam masuk/); ok('jam pulang tidak boleh sebelum jam masuk')
+await assert.rejects(ajukan(SISWA, kemarin, 'lengkapi_pulang', 'lupa', { kegiatan: 'Belajar' }), /Jam pulang wajib/)
+await assert.rejects(ajukan(SISWA, await tgl(0), 'lengkapi_pulang', 'lupa', { jam: '17:00', kegiatan: 'Belajar' }), /Absen Pulang biasa/); ok('hari ini tetap lewat Absen Pulang biasa')
+const [kp] = await ajukan(SISWA, kemarin, 'lengkapi_pulang', 'Lupa mengisi jurnal dan absen pulang', { jam: '17:00', kegiatan: 'Merakit PC', kendala: 'Tidak ada' })
+await as(GURU, `select proses_koreksi($1,'disetujui')`, [kp.id])
+;[ab] = await as(SISWA, `select *, to_char(jam_pulang at time zone 'Asia/Jakarta','HH24:MI') as jam from v_absensi`)
+assert.equal(ab.jam, '17:00'); assert.equal(ab.status_pulang, 'Sudah Pulang'); assert.equal(ab.kegiatan, 'Merakit PC')
+assert.equal(ab.status_paraf, 'disetujui'); assert.equal(ab.dikoreksi, true); ok('lupa pulang: jam pulang + jurnal terisi, status "Tidak Absen Pulang" hilang')
+await db.exec(`delete from absensi; delete from koreksi_absensi`)
+
+// jurnal sudah ada, hanya lupa absen pulang
+const [{ id: absJ }] = (await sisip(2)).rows
+await db.query(`insert into jurnal (absensi_id, kegiatan) values ($1,'Sudah diisi')`, [absJ])
+const [kp2] = await ajukan(SISWA, await tgl(2), 'lengkapi_pulang', 'Lupa absen pulang', { jam: '16:30', kegiatan: 'abaikan' })
+assert.equal(kp2.kegiatan, null); ok('kegiatan diabaikan bila jurnal sudah ada')
+await as(GURU, `select proses_koreksi($1,'disetujui')`, [kp2.id])
+assert.equal((await as(SISWA, `select kegiatan from v_absensi`))[0].kegiatan, 'Sudah diisi'); ok('jurnal yang sudah ada tidak ditimpa')
+await db.exec(`delete from absensi; delete from koreksi_absensi`)
+
+// -- penolakan koreksi & pembatalan --
+await sisip(1)
+const [kt] = await ajukan(SISWA, kemarin, 'ganti_foto', 'foto buram', { bukti: foto(SISWA, 'k4') })
+await as(GURU, `select proses_koreksi($1,'ditolak','Foto lama masih jelas')`, [kt.id])
+const [kv] = await as(SISWA, `select status, catatan_guru from v_koreksi`)
+assert.equal(kv.status, 'ditolak'); assert.equal(kv.catatan_guru, 'Foto lama masih jelas')
+assert.equal((await as(SISWA, `select foto_masuk, dikoreksi from v_absensi`))[0].dikoreksi, false); ok('koreksi ditolak: absensi tidak berubah, siswa membaca alasannya')
+await gagal(SISWA, `select batalkan_koreksi($1)`, [kt.id], /sudah diproses/); ok('koreksi yang sudah diproses tidak bisa dibatalkan')
+const [kb] = await ajukan(SISWA, kemarin, 'ubah_mode', 'salah ketik', { mode: 'WFH_RUMAH' })
+await gagal(SISWA2, `select batalkan_koreksi($1)`, [kb.id], /tidak ditemukan/); ok('siswa lain tidak bisa membatalkan koreksi orang lain')
+await as(SISWA, `select batalkan_koreksi($1)`, [kb.id])
+assert.equal((await db.query(`select count(*)::int n from koreksi_absensi where status='pending'`)).rows[0].n, 0); ok('siswa bisa membatalkan koreksi yang masih menunggu')
+await ajukan(SISWA, kemarin, 'ubah_mode', 'ajukan ulang', { mode: 'WFH_RUMAH' }); ok('setelah dibatalkan boleh mengajukan lagi')
+await db.exec(`delete from absensi; delete from koreksi_absensi`)
+
+// -- kondisi berubah setelah diajukan --
+await sisip(1)
+const [kc] = await ajukan(SISWA, kemarin, 'ubah_mode', 'x', { mode: 'WFH_RUMAH' })
+await db.exec(`delete from absensi`)
+await gagal(GURU, `select proses_koreksi($1,'disetujui')`, [kc.id], /sudah berubah/); ok('persetujuan dicek ulang bila absensi berubah sejak diajukan')
+
+// -- di luar periode PKL --
+await as(GURU, `select atur_jadwal($1, hari_ini()-1, hari_ini()+30, $2)`, [SISWA, ind.id])
+await assert.rejects(ajukan(SISWA, await tgl(3), 'izin_susulan', 'x', { izin: 'sakit', bukti: foto(SISWA, 'k1') }), /di luar periode/); ok('tanggal di luar periode PKL ditolak')
 
 console.log(`\nSemua ${n} pengujian lulus.`)

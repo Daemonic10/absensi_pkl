@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, Lock, LogIn, LogOut, MapPin, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CheckCircle2, Lock, LogIn, LogOut, MapPin, PencilLine, RefreshCw } from 'lucide-react'
 import { MapContainer, TileLayer, Circle, CircleMarker } from 'react-leaflet'
 import L from 'leaflet'
 import { useAuth } from '../../context/AuthContext'
@@ -10,7 +11,7 @@ import { formatTanggal, jamDi } from '../../lib/date'
 import { MODE_KERJA, labelMode } from '../../lib/mode'
 import KameraInput from '../../components/KameraInput'
 import PengaturanAkun from '../../components/PengaturanAkun'
-import { Alert, Badge, Button, Card, Field, Loading, StatusKehadiran, StatusParaf, inputCls } from '../../components/ui'
+import { Alert, Badge, Button, Card, Dikoreksi, Field, Loading, Modal, StatusKehadiran, StatusParaf, inputCls } from '../../components/ui'
 import { useHariIni } from './useHariIni'
 
 export default function Beranda() {
@@ -44,16 +45,16 @@ export default function Beranda() {
         </Card>
       ) : bisaMasuk ? (
         <>
-          {a && <Alert warna="amber">Pengajuan {a.status_kehadiran} hari ini ditolak. Silakan absen masuk atau ajukan ulang.</Alert>}
+          {a && <Alert warna="red">Pengajuan {a.status_kehadiran} hari ini ditolak.{a.catatan_validasi && <> Alasan guru: <b>{a.catatan_validasi}</b>.</>} Silakan absen masuk atau ajukan ulang.</Alert>}
           <FormAbsen jenis="masuk" hariIni={hariIni} industri={p.industri} sekolah={sekolah} selesai={muat} />
         </>
       ) : a.status_kehadiran !== 'hadir' ? (
-        <Card className="space-y-2 text-center text-sm"><StatusKehadiran r={a} /><p className="break-words">{a.keterangan}</p></Card>
+        <Card className="space-y-2 text-center text-sm"><StatusKehadiran r={a} /><Dikoreksi r={a} /><p className="break-words">{a.keterangan}</p>{a.catatan_validasi && <p className="break-words text-neutral-600">Catatan guru: {a.catatan_validasi}</p>}</Card>
       ) : (
         <>
           <Card className="flex items-center justify-between gap-3">
             <div><p className="text-xs text-neutral-500">Masuk</p><p className="text-3xl font-semibold leading-none tracking-tight">{jamDi(tz, a.jam_masuk)}</p></div>
-            <Badge warna="green">{labelMode(a.mode_kerja)}</Badge>
+            <div className="space-y-1 text-center"><Badge warna="green">{labelMode(a.mode_kerja)}</Badge><Dikoreksi r={a} /></div>
             <div className="text-right"><p className="text-xs text-neutral-500">Pulang</p><p className="text-3xl font-semibold leading-none tracking-tight">{jamDi(tz, a.jam_pulang)}</p></div>
           </Card>
           <FormJurnal absen={a} selesai={muat} />
@@ -62,6 +63,10 @@ export default function Beranda() {
             : <FormAbsen jenis="pulang" hariIni={hariIni} adaJurnal={!!a.jurnal_id} selesai={muat} />}
         </>
       )}
+
+      <Link to="/siswa/koreksi" className="flex min-h-11 items-center justify-center gap-2 rounded-full text-sm font-medium text-neutral-600 underline decoration-brand decoration-2 underline-offset-4 hover:text-black">
+        <PencilLine className="size-4" />Salah absen, lupa jurnal, atau sakit kemarin? Ajukan koreksi
+      </Link>
     </div>
   )
 }
@@ -88,7 +93,7 @@ export function FormJurnal({ absen, selesai }) {
     <Card>
       <form onSubmit={simpan} className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold">Jurnal Kegiatan</h2><StatusParaf status={absen.status_paraf} /></div>
-        {absen.catatan_guru && <Alert warna="amber">Catatan guru: {absen.catatan_guru}</Alert>}
+        {absen.catatan_guru && <Alert warna={absen.status_paraf === 'revisi' ? 'orange' : 'amber'}>Catatan guru: {absen.catatan_guru}</Alert>}
         {pesan && <Alert warna={pesan[0]}>{pesan[1]}</Alert>}
         <Field label="Kegiatan hari ini *"><textarea rows={4} required disabled={kunci} className={inputCls} value={kegiatan} onChange={(e) => setKegiatan(e.target.value)} /></Field>
         <Field label="Kendala"><textarea rows={2} disabled={kunci} className={inputCls} value={kendala} onChange={(e) => setKendala(e.target.value)} /></Field>
@@ -107,6 +112,7 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
   const [foto, setFoto] = useState(null)
   const [error, setError] = useState('')
   const [sibuk, setSibuk] = useState(false)
+  const [konfirmasi, setKonfirmasi] = useState(false)
 
   const cariPosisi = async () => {
     setMencari(true); setError('')
@@ -128,7 +134,7 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
   const siap = foto && (masuk ? (perluRadius ? !!posisi : true) : adaJurnal)
 
   const kirim = async () => {
-    setSibuk(true); setError('')
+    setKonfirmasi(false); setSibuk(true); setError('')
     let path
     try {
       // GPS wajib hanya bila ada radius yang dicek; selain itu dicatat bila tersedia
@@ -170,7 +176,7 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
         {jarak != null && (
           <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
             Jarak Anda <b>{Math.round(jarak)} m</b> (maks. {target.radius_meter} m){' '}
-            <Badge warna={dalamRadius ? 'green' : 'amber'}>{dalamRadius ? 'Dalam radius' : 'Di luar radius'}</Badge>
+            <Badge warna={dalamRadius ? 'green' : 'orange'}>{dalamRadius ? 'Dalam radius' : 'Di luar radius'}</Badge>
           </p>
         )}
       </div>
@@ -186,14 +192,48 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
       )}
 
       {luarRadius && (
-        <Alert warna="amber">Anda berada di luar radius lokasi kerja (±{Math.round(jarak)} m dari titik, maks. {target.radius_meter} m). Absen tetap bisa dilakukan, tetapi pastikan Anda memang bekerja sesuai mode yang dipilih.</Alert>
+        <Alert warna="orange">Anda berada di luar radius lokasi kerja (±{Math.round(jarak)} m dari titik, maks. {target.radius_meter} m). Absen tetap bisa dilakukan, tetapi pastikan Anda memang bekerja sesuai mode yang dipilih.</Alert>
       )}
       <KameraInput file={foto} onChange={setFoto} />
       {!masuk && !adaJurnal && <Alert warna="amber">Simpan jurnal kegiatan dulu untuk mengaktifkan Absen Pulang.</Alert>}
       <Alert>{error}</Alert>
-      <Button className="w-full min-h-12" onClick={kirim} disabled={!siap} loading={sibuk}>
+      <Button className="w-full min-h-12" onClick={() => setKonfirmasi(true)} disabled={!siap} loading={sibuk}>
         {masuk ? <LogIn className="size-4" /> : <LogOut className="size-4" />}{masuk ? 'Absen Masuk' : 'Absen Pulang'}
       </Button>
+      {konfirmasi && (
+        <Modal judul={`Kirim ${masuk ? 'absen masuk' : 'absen pulang'}?`} onClose={() => setKonfirmasi(false)}>
+          <div className="space-y-4">
+            <Pratinjau file={foto} />
+            <dl className="space-y-1.5 rounded-2xl bg-surface p-3.5 text-sm">
+              {masuk && <div className="flex justify-between gap-3"><dt className="text-neutral-600">Mode kerja</dt><dd className="font-semibold">{labelMode(mode)}</dd></div>}
+              {masuk && perluRadius && jarak != null && (
+                <div className="flex justify-between gap-3"><dt className="text-neutral-600">Jarak</dt>
+                  <dd className="font-semibold">{Math.round(jarak)} m {luarRadius ? '(di luar radius)' : '(dalam radius)'}</dd></div>
+              )}
+              {masuk && !perluRadius && <p>WFH di rumah: tanpa batas radius.</p>}
+              {!masuk && <p>Absen pulang untuk hari ini dengan jurnal yang sudah tersimpan.</p>}
+            </dl>
+            {luarRadius && <Alert warna="orange">Anda di luar radius. Absen tetap dikirim, tetapi guru akan melihat penandanya.</Alert>}
+            <p className="text-sm text-neutral-600">Cek lagi mode dan foto di atas. Setelah dikirim, data <b>tidak bisa diubah sendiri</b>; perbaikannya lewat pengajuan koreksi yang disetujui guru.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="secondary" onClick={() => setKonfirmasi(false)}>Periksa lagi</Button>
+              <Button onClick={kirim}>Ya, kirim</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </Card>
   )
+}
+
+/** Pratinjau foto yang akan dikirim (object URL dilepas saat ditutup). */
+function Pratinjau({ file }) {
+  const [url, setUrl] = useState(null)
+  useEffect(() => {
+    if (!file) return setUrl(null)
+    const u = URL.createObjectURL(file)
+    setUrl(u)
+    return () => URL.revokeObjectURL(u)
+  }, [file])
+  return url ? <img src={url} alt="Foto yang akan dikirim" className="max-h-64 w-full rounded-2xl object-contain" /> : null
 }

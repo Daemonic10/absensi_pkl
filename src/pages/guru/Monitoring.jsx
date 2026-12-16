@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { ambil, useData } from '../../lib/data'
 import { useAuth } from '../../context/AuthContext'
 import { formatTanggal, hariIso, jamDi, tanggalDi } from '../../lib/date'
-import { Alert, Badge, FotoLink, Loading, LuarRadius, StatusKehadiran, StatusParaf, Table } from '../../components/ui'
+import { Alert, Badge, Dikoreksi, FotoLink, Loading, LuarRadius, StatusKehadiran, StatusParaf, Table, kelasBaris } from '../../components/ui'
 
 export default function Monitoring() {
   const { profil, tz } = useAuth()
@@ -45,15 +45,15 @@ export default function Monitoring() {
       <Alert>{error}</Alert>
       <Table kolom={['Siswa', 'Industri', 'Status', 'Masuk', 'Pulang', 'Jurnal']} kosong={!baris.length}>
         {baris.map(({ p, a, aktif, belum }) => (
-          <tr key={p.id}>
+          <tr key={p.id} className={kelasBaris(a)}>
             <td className="font-medium">{p.siswa.nama}<div className="text-xs font-normal text-neutral-500">{p.siswa.kelas}</div></td>
             <td>{p.industri?.nama_industri || '-'}</td>
             <td>
-              {belum ? <Badge>Belum absen</Badge>
-                : a ? <StatusKehadiran r={a} /> : <Badge>{aktif ? '-' : 'Tidak ada jadwal'}</Badge>}
+              {belum ? <Badge warna="orange">Belum absen</Badge>
+                : a ? <><StatusKehadiran r={a} /><Dikoreksi r={a} /></> : <Badge>{aktif ? '-' : 'Tidak ada jadwal'}</Badge>}
             </td>
             <td>{jamDi(tz, a?.jam_masuk)}<LuarRadius r={a} /><div><FotoLink path={a?.foto_masuk} label="Foto" /></div></td>
-            <td>{jamDi(tz, a?.jam_pulang)}<div><FotoLink path={a?.foto_pulang} label="Foto" /></div></td>
+            <td>{a?.status_pulang === 'Tidak Absen Pulang' ? <Badge warna="red">Tidak absen pulang</Badge> : jamDi(tz, a?.jam_pulang)}<div><FotoLink path={a?.foto_pulang} label="Foto" /></div></td>
             <td>{a?.status_kehadiran === 'hadir' ? <StatusParaf status={a.status_paraf} /> : '-'}</td>
           </tr>
         ))}

@@ -1,5 +1,5 @@
 import { Children, cloneElement, Fragment, isValidElement, useState } from 'react'
-import { Loader2, Search, X, Image as ImageIcon } from 'lucide-react'
+import { CircleX, Hourglass, Loader2, PencilLine, Search, TriangleAlert, X, Image as ImageIcon } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { labelMode } from '../lib/mode'
 
@@ -35,20 +35,49 @@ export const Card = ({ className = '', children }) => (
   <div className={`min-w-0 rounded-3xl border border-black/5 bg-surface p-4 tabular-nums sm:p-5 ${className}`}>{children}</div>
 )
 
-/* Satu aksen (kuning) + hitam/putih/abu. Makna status dibawa oleh teks, bukan warna tambahan. */
+/* Satu aksen (kuning) + hitam/putih/abu untuk status biasa.
+   Status bermasalah punya warna sendiri dan SELALU disertai ikon (warna saja tidak cukup,
+   mis. untuk pengguna buta warna):
+     red    = gagal / perlu tindakan siswa (ditolak, perlu revisi, tidak absen pulang)
+     orange = perlu dicek guru (di luar radius, belum absen)
+     amber  = menunggu proses (netral) */
 const WARNA = {
   green: 'border-brand bg-brand text-black',
-  red: 'border-black bg-black text-white',
+  red: 'border-red-300 bg-red-50 text-red-800',
+  orange: 'border-orange-300 bg-orange-50 text-orange-900',
   amber: 'border-black/20 bg-white text-neutral-800',
   slate: 'border-transparent bg-black/5 text-neutral-700',
   blue: 'border-brand bg-brand-100 text-black',
 }
-export const Badge = ({ warna = 'slate', children }) => (
-  <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums ${WARNA[warna]}`}>{children}</span>
-)
+const IKON_WARNA = { red: CircleX, orange: TriangleAlert }
 
-export const Alert = ({ warna = 'red', children }) =>
-  children ? <div role="alert" className={`rounded-2xl border px-4 py-3 text-sm font-medium break-words ${WARNA[warna]}`}>{children}</div> : null
+export const Badge = ({ warna = 'slate', ikon, children }) => {
+  const Ikon = ikon ?? IKON_WARNA[warna]
+  return (
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium tabular-nums ${WARNA[warna]}`}>
+      {Ikon && <Ikon className="size-3.5 shrink-0" aria-hidden="true" />}{children}
+    </span>
+  )
+}
+
+export const Alert = ({ warna = 'red', children }) => {
+  if (!children) return null
+  const Ikon = IKON_WARNA[warna]
+  return (
+    <div role="alert" className={`flex items-start gap-2 rounded-2xl border px-4 py-3 text-sm font-medium break-words ${WARNA[warna]}`}>
+      {Ikon && <Ikon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
+      <div className="min-w-0">{children}</div>
+    </div>
+  )
+}
+
+/** Kelas penanda baris tabel/kartu: merah = bermasalah, oranye = perlu dicek. Gaya ada di index.css. */
+export const kelasBaris = (r) => {
+  if (!r) return ''
+  if (r.status_validasi === 'ditolak' || r.status_paraf === 'revisi' || r.status_pulang === 'Tidak Absen Pulang') return 'row-bahaya'
+  if (r.di_luar_radius) return 'row-waspada'
+  return ''
+}
 
 export const Loading = () => (
   <div className="flex justify-center p-10" role="status" aria-label="Memuat"><Loader2 className="size-6 animate-spin text-black" /></div>
@@ -118,18 +147,28 @@ export function FotoLink({ path, label = 'Foto' }) {
 
 export function StatusKehadiran({ r }) {
   if (r.status_kehadiran === 'hadir') return <Badge warna="green">Hadir · {labelMode(r.mode_kerja)}</Badge>
-  const v = { pending: ['amber', 'menunggu'], disetujui: ['blue', 'ACC'], ditolak: ['red', 'ditolak'] }[r.status_validasi] || []
-  return <Badge warna={v[0]}>{r.status_kehadiran === 'sakit' ? 'Sakit' : 'Izin'} · {v[1]}</Badge>
+  const v = { pending: ['amber', 'menunggu', Hourglass], disetujui: ['blue', 'ACC'], ditolak: ['red', 'ditolak'] }[r.status_validasi] || []
+  return <Badge warna={v[0]} ikon={v[2]}>{r.status_kehadiran === 'sakit' ? 'Sakit' : 'Izin'} · {v[1]}</Badge>
 }
 
 /** Penanda absen masuk di luar radius (hanya muncul bila ditandai server). */
 export const LuarRadius = ({ r }) => r?.di_luar_radius
-  ? <div><Badge warna="amber">Di luar radius{r.jarak_masuk != null && ` · ${r.jarak_masuk} m`}</Badge></div>
+  ? <div><Badge warna="orange">Di luar radius{r.jarak_masuk != null && ` · ${r.jarak_masuk} m`}</Badge></div>
   : null
 
+/** Penanda data yang pernah diubah lewat koreksi yang disetujui guru. */
+export const Dikoreksi = ({ r }) => r?.dikoreksi
+  ? <div><Badge warna="slate" ikon={PencilLine}>Dikoreksi</Badge></div>
+  : null
+
+export const StatusKoreksi = ({ status }) => {
+  const [warna, teks, ikon] = { pending: ['amber', 'Menunggu guru', Hourglass], disetujui: ['green', 'Disetujui'], ditolak: ['red', 'Ditolak'] }[status] || ['slate', status]
+  return <Badge warna={warna} ikon={ikon}>{teks}</Badge>
+}
+
 export const StatusParaf = ({ status }) => {
-  const [warna, teks] = { pending: ['amber', 'Belum diparaf'], disetujui: ['green', 'Diparaf'], revisi: ['red', 'Perlu revisi'] }[status] || ['slate', 'Belum ada jurnal']
-  return <Badge warna={warna}>{teks}</Badge>
+  const [warna, teks, ikon] = { pending: ['amber', 'Belum diparaf', Hourglass], disetujui: ['green', 'Diparaf'], revisi: ['red', 'Perlu revisi'] }[status] || ['slate', 'Belum ada jurnal']
+  return <Badge warna={warna} ikon={ikon}>{teks}</Badge>
 }
 
 /** Cocok bila SEMUA kata di `kueri` ada di `teks` (tanpa beda huruf besar/kecil). Contoh: "rpl budi" menemukan "Budi - XII RPL 1". */
