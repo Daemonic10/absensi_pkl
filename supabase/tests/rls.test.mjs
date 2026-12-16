@@ -25,6 +25,7 @@ await db.exec(sql('004_mode_kerja.sql'))
 await db.exec(sql('005_di_luar_radius.sql'))
 await db.exec(sql('006_koreksi_dan_catatan.sql'))
 await db.exec(sql('007_lupa_absen.sql'))
+await db.exec(sql('008_sync_email.sql'))
 
 const id = (n) => `00000000-0000-0000-0000-00000000000${n}`
 const [ADMIN, GURU, SISWA, SISWA2, GURU2] = [1, 2, 3, 4, 5].map(id)
@@ -267,5 +268,9 @@ assert.equal(ab.status_kehadiran, 'hadir'); assert.equal(ab.jm, '08:15'); assert
 assert.equal(ab.status_pulang, 'Sudah Pulang'); assert.equal(ab.status_paraf, 'disetujui'); assert.equal(ab.dikoreksi, true)
 assert.equal(ab.foto_masuk, foto(SISWA, 'k1')); ok('lupa_absen disetujui: absensi + jurnal tercatat lengkap')
 await assert.rejects(ajukan(SISWA, kemarin, 'lupa_absen', 'lagi', { mode: 'WFO', jamMasuk: '08:00', jam: '17:00', kegiatan: 'x', bukti: foto(SISWA, 'k2') }), /sudah tercatat/); ok('lupa_absen ditolak bila tanggal sudah punya catatan')
+
+// ---- 008: sinkronisasi email auth.users -> public.users ----
+await db.query(`update auth.users set email = 'budi.baru@gmail.com' where id = $1`, [SISWA])
+assert.equal((await db.query(`select email from users where id = $1`, [SISWA])).rows[0].email, 'budi.baru@gmail.com'); ok('perubahan email di auth.users tersinkron ke public.users')
 
 console.log(`\nSemua ${n} pengujian lulus.`)

@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import PengaturanAkun from './PengaturanAkun'
 import { Loading } from './ui'
 
 /**
@@ -42,10 +43,13 @@ export default function Layout({ menu, mobile = false }) {
               </p>
             </div>
           </div>
-          <button type="button" onClick={logout} aria-label="Keluar"
-            className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-full border border-black/10 bg-white text-sm font-medium transition-colors hover:border-black sm:w-auto sm:px-5">
-            <LogOut className="size-4" /><span className="hidden sm:inline">Keluar</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {!mobile && <PengaturanAkun className="border border-black/10 bg-white hover:border-black" />}
+            <button type="button" onClick={logout} aria-label="Keluar"
+              className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-full border border-black/10 bg-white text-sm font-medium transition-colors hover:border-black sm:w-auto sm:px-5">
+              <LogOut className="size-4" /><span className="hidden sm:inline">Keluar</span>
+            </button>
+          </div>
         </div>
       </header>
 

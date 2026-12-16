@@ -126,7 +126,7 @@ export default function Akun({ role }) {
             <Alert>{pesan}</Alert>
             {input('nama', 'Nama lengkap', { required: true })}
             {input('username', 'Username', { required: true, autoCapitalize: 'none' })}
-            {input('email', 'Email (opsional; bila diisi, login memakai email ini)', { type: 'email' })}
+            {input('email', 'Email (untuk login; kosongkan bila pakai domain bawaan)', { type: 'email', placeholder: 'nama@gmail.com' })}
             {input('password', form.id ? 'Password baru (kosongkan bila tetap)' : 'Password (min. 8)', { type: 'password', minLength: 8, required: !form.id, autoComplete: 'new-password' })}
             {input('nomor_induk', siswa ? 'NIS' : 'NIP')}
             {siswa && (

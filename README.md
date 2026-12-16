@@ -4,16 +4,17 @@ React (Vite) + Tailwind CSS + Supabase, siap deploy di Vercel.
 
 ## 1. Siapkan Supabase
 1. Buat project baru di supabase.com.
-2. **SQL Editor**: jalankan berurutan isi `supabase/migrations/001_schema.sql` sampai `007_lupa_absen.sql`.
+2. **SQL Editor**: jalankan berurutan isi `supabase/migrations/001_schema.sql` sampai `008_sync_email.sql`.
    - Bila `003_cron.sql` gagal, aktifkan ekstensi **pg_cron** di Database > Extensions lalu jalankan lagi.
 3. **Authentication > Sign In / Providers**: matikan **Allow new users to sign up** (akun hanya dibuat admin).
-4. Buat superadmin pertama: **Authentication > Users > Add user** (centang *Auto Confirm*),
+4. **Custom SMTP (disarankan):** jika user mengubah email sendiri lewat pengaturan akun (mis. ke `@gmail.com` baru), aktifkan **Custom SMTP** di **Project Settings > Authentication > SMTP Settings** agar tidak terkena batas kirim email bawaan Supabase (`email rate limit exceeded`).
+5. Buat superadmin pertama: **Authentication > Users > Add user** (centang *Auto Confirm*),
    misalnya `admin@pkl.local`, lalu jalankan:
    ```sql
    update public.users set role = 'superadmin', nama = 'Koordinator PKL', username = 'admin'
    where email = 'admin@pkl.local';
    ```
-5. Salin Project URL, anon/publishable key, dan service_role/secret key.
+6. Salin Project URL, anon/publishable key, dan service_role/secret key.
 
 ## 2. Jalankan lokal
 ```bash
@@ -35,15 +36,14 @@ npx vercel dev            # frontend + API /api/users
 3. Menu **Guru**, lalu **Siswa** (industri, pembimbing, tanggal PKL).
 4. Guru bisa mengambil siswa tanpa pembimbing dan mengatur jadwal serta industrinya.
 
-Login: ketik username (tanpa email), atau email bila akun dibuat dengan email sendiri.
-`VITE_LOGIN_DOMAIN` dan `LOGIN_DOMAIN` harus sama.
+Login: ketik email akun (mis. `nama@gmail.com`), atau username jika akun memakai domain bawaan (`VITE_LOGIN_DOMAIN` dan `LOGIN_DOMAIN` harus sama).
 
 ## Struktur folder
 ```
 absensi-pkl/
 ├── api/users.js               # serverless: kelola akun (service role)
 ├── supabase/
-│   ├── migrations/            # 001 skema+RLS, 002 storage, 003 cron, 004-007 fitur lanjutan
+│   ├── migrations/            # 001 skema+RLS, 002 storage, 003 cron, 004-008 fitur lanjutan
 │   └── tests/rls.test.mjs     # npm test
 └── src/
     ├── lib/                   # supabaseClient, haversine, image, date, data, mode, koreksi

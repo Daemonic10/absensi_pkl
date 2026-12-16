@@ -83,7 +83,14 @@ function FormEmail({ emailSaatIni }) {
       if (error) throw error
       setPesan(['ok', `Tautan konfirmasi dikirim ke ${em}. Buka email tersebut dan klik tautannya agar perubahan berlaku. Jika diminta, konfirmasi juga dari email lama.`])
       setEmailBaru('')
-    } catch (err) { setPesan(['err', err.message]) }
+    } catch (err) {
+      const msg = err.code === 'over_email_send_rate_limit' || /rate limit/i.test(err.message)
+        ? 'Batas pengiriman email tercapai. Tunggu beberapa saat lalu coba lagi, atau minta admin mengubah email Anda.'
+        : /already.*registered|exists/i.test(err.message)
+          ? 'Email tersebut sudah dipakai akun lain.'
+          : err.message
+      setPesan(['err', msg])
+    }
     setSibuk(false)
   }
 
@@ -105,7 +112,7 @@ function FormEmail({ emailSaatIni }) {
 }
 
 /** Tombol roda gigi + modal pengaturan akun (ubah kata sandi & email). Mandiri: hanya butuh supabase & lucide-react. */
-export default function PengaturanAkun({ className = '' }) {
+export default function PengaturanAkun({ className = 'bg-black/10 hover:bg-black/20' }) {
   const [buka, setBuka] = useState(false)
   const [tab, setTab] = useState('password')
   const [emailSaatIni, setEmailSaatIni] = useState('')
@@ -122,7 +129,7 @@ export default function PengaturanAkun({ className = '' }) {
   return (
     <>
       <button type="button" onClick={() => setBuka(true)} aria-label="Pengaturan akun"
-        className={`grid size-11 shrink-0 place-items-center rounded-full bg-black/10 text-black outline-none hover:bg-black/20 focus-visible:ring-2 focus-visible:ring-black ${className}`}>
+        className={`grid size-11 shrink-0 place-items-center rounded-full text-black outline-none focus-visible:ring-2 focus-visible:ring-black ${className}`}>
         <Settings className="size-5" />
       </button>
 

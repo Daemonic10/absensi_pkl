@@ -55,8 +55,12 @@ export default async function handler(req, res) {
     let id = b.id
     if (req.method === 'POST') {
       if (!b.password) return fail(400, 'Password wajib diisi')
-      const { data: dup } = await db.from('users').select('id').eq('username', username).maybeSingle()
+      const [{ data: dup }, { data: dupEmail }] = await Promise.all([
+        db.from('users').select('id').eq('username', username).maybeSingle(),
+        db.from('users').select('id').eq('email', email).maybeSingle(),
+      ])
       if (dup) return fail(400, 'Username sudah dipakai')
+      if (dupEmail) return fail(400, 'Email sudah dipakai akun lain')
       const { data, error } = await db.auth.admin.createUser({
         email, password: b.password, email_confirm: true,
         user_metadata: { nama: profile.nama, username },
@@ -69,8 +73,12 @@ export default async function handler(req, res) {
       const { data: target } = await db.from('users').select('role').eq('id', id).single()
       if (!target || target.role === 'superadmin') return fail(400, 'Akun tidak bisa diubah')
       if (target.role !== b.role) return fail(400, 'Role tidak bisa diubah')
-      const { data: dup } = await db.from('users').select('id').eq('username', username).neq('id', id).maybeSingle()
+      const [{ data: dup }, { data: dupEmail }] = await Promise.all([
+        db.from('users').select('id').eq('username', username).neq('id', id).maybeSingle(),
+        db.from('users').select('id').eq('email', email).neq('id', id).maybeSingle(),
+      ])
       if (dup) return fail(400, 'Username sudah dipakai')
+      if (dupEmail) return fail(400, 'Email sudah dipakai akun lain')
       const { error } = await db.auth.admin.updateUserById(id, {
         email, email_confirm: true,
         user_metadata: { nama: profile.nama, username },

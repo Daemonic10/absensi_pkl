@@ -21,7 +21,9 @@ export default function Login() {
     setSibuk(true); setError('')
     const u = akun.trim().toLowerCase()
     const { error } = await supabase.auth.signInWithPassword({ email: u.includes('@') ? u : `${u}@${DOMAIN}`, password })
-    if (error) setError('Username/email atau password salah')
+    if (error) setError(u.includes('@')
+      ? 'Email atau password salah'
+      : 'Gunakan alamat email lengkap (mis. nama@gmail.com), atau periksa username dan password Anda')
     setSibuk(false)
   }
 
@@ -35,7 +37,7 @@ export default function Login() {
         </div>
         <form onSubmit={masuk} className="space-y-4 rounded-3xl bg-canvas p-5 sm:p-6">
           <Alert>{error}</Alert>
-          <Field label="Username atau email"><input className={inputCls} value={akun} onChange={(e) => setAkun(e.target.value)} autoCapitalize="none" autoComplete="username" required /></Field>
+          <Field label="Email atau username"><input className={inputCls} value={akun} onChange={(e) => setAkun(e.target.value)} placeholder="nama@gmail.com" autoCapitalize="none" autoComplete="username" required /></Field>
           <Field label="Password"><input type="password" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></Field>
           <Button type="submit" className="w-full" loading={sibuk}>Masuk</Button>
         </form>
