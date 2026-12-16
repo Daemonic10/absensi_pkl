@@ -100,7 +100,7 @@ function FormKoreksi({ tanggal, absen, tersedia, jenis, onJenis, hariIni, selesa
     setSibuk(true); setPesan('')
     let path = null
     try {
-      if (foto) path = await unggahFoto(foto, profil.id, hariIni, 'koreksi')
+      if (foto) path = await unggahFoto(foto, profil.id, hariIni, 'koreksi', jenis === 'ganti_foto' ? 'selfie' : 'dokumen')
       await rpc('ajukan_koreksi', {
         p_tanggal: tanggal, p_jenis: jenis, p_alasan: alasan, p_bukti: path,
         p_mode: jenis === 'ubah_mode' ? mode : null,

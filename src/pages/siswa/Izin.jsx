@@ -31,7 +31,7 @@ export default function Izin() {
     setSibuk(true); setPesan('')
     let path
     try {
-      path = await unggahFoto(foto, profil.id, hariIni, 'izin')
+      path = await unggahFoto(foto, profil.id, hariIni, 'izin', 'dokumen')
       await rpc('ajukan_izin', { p_jenis: jenis, p_bukti: path, p_keterangan: keterangan })
       muat()
     } catch (err) {
