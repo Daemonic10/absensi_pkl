@@ -3,11 +3,11 @@ import { supabase } from './supabaseClient'
 
 // Turunkan maxSizeMB / maxWidthOrHeight di sini bila kuota storage cepat penuh.
 export const OPSI_KOMPRESI = {
-  maxSizeMB: 0.06,
-  maxWidthOrHeight: 640,
+  maxSizeMB: 0.02,   
+  maxWidthOrHeight: 400,  
   useWebWorker: true,
-  fileType: 'image/jpeg',
-  initialQuality: 0.6,
+  fileType: 'image/jpeg',  
+  initialQuality: 0.4,     
 }
 
 export async function kompresGambar(file) {
