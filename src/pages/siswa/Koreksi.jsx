@@ -21,7 +21,7 @@ export default function Koreksi() {
 
   const { data, error, loading, muat } = useData(async () => {
     const [penempatan, absen, daftar] = await Promise.all([
-      ambil(supabase.from('penempatan_pkl').select('tgl_mulai,tgl_selesai').eq('siswa_id', profil.id).maybeSingle()),
+      ambil(supabase.from('penempatan_pkl').select('tgl_mulai,tgl_selesai,industri_id').eq('siswa_id', profil.id).maybeSingle()),
       ambil(supabase.from('v_absensi').select('*').eq('siswa_id', profil.id).eq('tanggal', tanggal).maybeSingle()),
       ambil(supabase.from('v_koreksi').select('*').eq('siswa_id', profil.id).order('dibuat_pada', { ascending: false }).limit(50)),
     ])
@@ -57,8 +57,8 @@ export default function Koreksi() {
         {loading || data.untuk !== tanggal ? <Loading /> : !tersedia.length ? (
           <Alert warna="amber">{alasanKosong(absen, tanggal, hariIni, min, max)}</Alert>
         ) : (
-          <FormKoreksi key={`${tanggal}-${jenis}`} tanggal={tanggal} absen={absen} tersedia={tersedia} jenis={jenis}
-            onJenis={setJenisPilih} hariIni={hariIni}
+          <FormKoreksi key={`${tanggal}-${jenis}`} tanggal={tanggal} absen={absen} industriId={p.industri_id} tersedia={tersedia} jenis={jenis}
+            onJenis={setJenisPilih}
             selesai={() => { setSukses('Koreksi terkirim. Guru pembimbing akan memeriksanya.'); muat() }} />
         )}
       </Card>
@@ -78,8 +78,8 @@ function alasanKosong(absen, tanggal, hariIni, min, max) {
   return 'Tidak ada koreksi yang bisa diajukan untuk tanggal ini.'
 }
 
-function FormKoreksi({ tanggal, absen, tersedia, jenis, onJenis, hariIni, selesai }) {
-  const { profil } = useAuth()
+function FormKoreksi({ tanggal, absen, industriId, tersedia, jenis, onJenis, selesai }) {
+  const { profil, tz } = useAuth()
   const [alasan, setAlasan] = useState('')
   const [foto, setFoto] = useState(null)
   const [izin, setIzin] = useState('sakit')
@@ -99,12 +99,16 @@ function FormKoreksi({ tanggal, absen, tersedia, jenis, onJenis, hariIni, selesa
 
   const kirim = async (e) => {
     e.preventDefault()
+    if ((lupa || jenis === 'ubah_mode') && mode === 'WFO' && !industriId)
+      return setPesan('Industri belum ditentukan. Hubungi guru pembimbing, atau pilih mode lain.')
+    if (perluJurnal && !kegiatan.trim()) return setPesan('Kegiatan hari itu wajib diisi')
+    if (!alasan.trim()) return setPesan('Alasan wajib diisi')
     if (buktiWajib && !foto) return setPesan(lupa ? 'Foto bukti kehadiran wajib diunggah' : jenis === 'ganti_foto' ? 'Foto pengganti wajib diambil' : 'Foto surat izin / dokter wajib diunggah')
     if (lupa && jam <= jamMasuk) return setPesan('Jam pulang harus setelah jam masuk')
     setSibuk(true); setPesan('')
     let path = null
     try {
-      if (foto) path = await unggahFoto(foto, profil.id, hariIni, 'koreksi', jenis === 'ganti_foto' ? 'selfie' : 'dokumen')
+      if (foto) path = await unggahFoto(foto, profil.id, tanggalDi(tz), 'koreksi', jenis === 'ganti_foto' ? 'selfie' : 'dokumen')
       await rpc('ajukan_koreksi', {
         p_tanggal: tanggal, p_jenis: jenis, p_alasan: alasan, p_bukti: path,
         p_mode: lupa || jenis === 'ubah_mode' ? mode : null,

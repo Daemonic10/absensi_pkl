@@ -4,7 +4,7 @@ React (Vite) + Tailwind CSS + Supabase, siap deploy di Vercel.
 
 ## 1. Siapkan Supabase
 1. Buat project baru di supabase.com.
-2. **SQL Editor**: jalankan berurutan isi `supabase/migrations/001_schema.sql`, `002_storage.sql`, `003_cron.sql`.
+2. **SQL Editor**: jalankan berurutan isi `supabase/migrations/001_schema.sql` sampai `007_lupa_absen.sql`.
    - Bila `003_cron.sql` gagal, aktifkan ekstensi **pg_cron** di Database > Extensions lalu jalankan lagi.
 3. **Authentication > Sign In / Providers**: matikan **Allow new users to sign up** (akun hanya dibuat admin).
 4. Buat superadmin pertama: **Authentication > Users > Add user** (centang *Auto Confirm*),
@@ -43,17 +43,17 @@ Login: ketik username (tanpa email), atau email bila akun dibuat dengan email se
 absensi-pkl/
 ├── api/users.js               # serverless: kelola akun (service role)
 ├── supabase/
-│   ├── migrations/            # 001 skema+RLS, 002 storage, 003 cron
+│   ├── migrations/            # 001 skema+RLS, 002 storage, 003 cron, 004-007 fitur lanjutan
 │   └── tests/rls.test.mjs     # npm test
 └── src/
-    ├── lib/                   # supabaseClient, haversine, image, date, data
+    ├── lib/                   # supabaseClient, haversine, image, date, data, mode, koreksi
     ├── context/AuthContext.jsx
-    ├── components/            # ProtectedRoute, Layout, MapPicker, KameraInput, Laporan, ui
+    ├── components/            # ProtectedRoute, Layout, MapPicker, KameraInput, Laporan, PengaturanAkun, ui
     └── pages/
         ├── Login.jsx
         ├── admin/             # Industri, Akun (guru & siswa), Sekolah
         ├── guru/              # Monitoring, Bimbingan, Validasi
-        └── siswa/             # Beranda, Izin, Riwayat
+        └── siswa/             # Beranda, Izin, Riwayat, Koreksi
 ```
 Rekap admin dan laporan guru memakai `components/Laporan.jsx`.
 

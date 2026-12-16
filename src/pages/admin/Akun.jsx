@@ -3,7 +3,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { ambil, ambilSemua, apiUsers, useData } from '../../lib/data'
 import { formatTanggal } from '../../lib/date'
-import { Alert, Button, Field, Loading, Modal, Table, inputCls } from '../../components/ui'
+import { Alert, Button, Field, Loading, Modal, Table, cocok, inputCls } from '../../components/ui'
 
 const KOSONG = { nama: '', username: '', email: '', password: '', nomor_induk: '', kelas: '', jurusan: '',
   guru_id: '', industri_id: '', tgl_mulai: '', tgl_selesai: '' }
@@ -47,6 +47,7 @@ export default function Akun({ role }) {
   }
   const simpan = async (e) => {
     e.preventDefault()
+    if (siswa && Boolean(form.tgl_mulai) !== Boolean(form.tgl_selesai)) return setPesan('Isi kedua tanggal PKL (mulai & selesai), atau kosongkan keduanya')
     if (siswa && form.tgl_mulai && form.tgl_selesai && form.tgl_selesai < form.tgl_mulai) return setPesan('Tanggal selesai sebelum tanggal mulai')
     setSibuk(true); setPesan('')
     try {
@@ -68,7 +69,7 @@ export default function Akun({ role }) {
   if (loading) return <Loading />
   if (error) return <Alert>{error}</Alert>
   const nama = (list, id, k) => list.find((x) => x.id === id)?.[k] || '-'
-  const tampil = data.users.filter((u) => `${u.nama} ${u.username} ${u.kelas} ${u.jurusan}`.toLowerCase().includes(cari.toLowerCase()))
+  const tampil = data.users.filter((u) => cocok([u.nama, u.username, u.nomor_induk, u.email, u.kelas, u.jurusan].filter(Boolean).join(' '), cari))
   const input = (k, label, extra = {}) => <Field label={label}><input className={inputCls} value={form[k]} onChange={set(k)} {...extra} /></Field>
   const pilih = (k, label, list, teks) => (
     <Field label={label}>

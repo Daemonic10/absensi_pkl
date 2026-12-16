@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { unggahFoto, hapusFoto } from '../../lib/image'
 import { rpc } from '../../lib/data'
-import { formatTanggal } from '../../lib/date'
+import { formatTanggal, tanggalDi } from '../../lib/date'
 import KameraInput from '../../components/KameraInput'
 import { Alert, Button, Card, Field, Loading, StatusKehadiran, inputCls } from '../../components/ui'
 import { useHariIni } from './useHariIni'
 
 export default function Izin() {
-  const { profil } = useAuth()
+  const { profil, tz } = useAuth()
   const { data, error, loading, muat, hariIni, terkunci } = useHariIni()
   const [jenis, setJenis] = useState('sakit')
   const [keterangan, setKeterangan] = useState('')
@@ -27,11 +27,12 @@ export default function Izin() {
 
   const kirim = async (e) => {
     e.preventDefault()
+    if (!keterangan.trim()) return setPesan('Keterangan wajib diisi')
     if (!foto) return setPesan('Foto surat izin / dokter wajib diunggah')
     setSibuk(true); setPesan('')
     let path
     try {
-      path = await unggahFoto(foto, profil.id, hariIni, 'izin', 'dokumen')
+      path = await unggahFoto(foto, profil.id, tanggalDi(tz), 'izin', 'dokumen')
       await rpc('ajukan_izin', { p_jenis: jenis, p_bukti: path, p_keterangan: keterangan })
       muat()
     } catch (err) {

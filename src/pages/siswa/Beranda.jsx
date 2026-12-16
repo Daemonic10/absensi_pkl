@@ -7,7 +7,7 @@ import { useAuth } from '../../context/AuthContext'
 import { ambilPosisi, hitungJarak } from '../../lib/haversine'
 import { unggahFoto, hapusFoto } from '../../lib/image'
 import { rpc } from '../../lib/data'
-import { formatTanggal, jamDi } from '../../lib/date'
+import { formatTanggal, jamDi, tanggalDi } from '../../lib/date'
 import { MODE_KERJA, labelMode } from '../../lib/mode'
 import KameraInput from '../../components/KameraInput'
 import PengaturanAkun from '../../components/PengaturanAkun'
@@ -46,7 +46,7 @@ export default function Beranda() {
       ) : bisaMasuk ? (
         <>
           {a && <Alert warna="red">Pengajuan {a.status_kehadiran} hari ini ditolak.{a.catatan_validasi && <> Alasan guru: <b>{a.catatan_validasi}</b>.</>} Silakan absen masuk atau ajukan ulang.</Alert>}
-          <FormAbsen jenis="masuk" hariIni={hariIni} industri={p.industri} sekolah={sekolah} selesai={muat} />
+          <FormAbsen jenis="masuk" industri={p.industri} sekolah={sekolah} selesai={muat} />
         </>
       ) : a.status_kehadiran !== 'hadir' ? (
         <Card className="space-y-2 text-center text-sm"><StatusKehadiran r={a} /><Dikoreksi r={a} /><p className="break-words">{a.keterangan}</p>{a.catatan_validasi && <p className="break-words text-neutral-600">Catatan guru: {a.catatan_validasi}</p>}</Card>
@@ -60,7 +60,7 @@ export default function Beranda() {
           <FormJurnal absen={a} selesai={muat} />
           {a.jam_pulang
             ? <Alert warna="green"><CheckCircle2 className="mr-1 inline size-4" />Absensi hari ini lengkap.</Alert>
-            : <FormAbsen jenis="pulang" hariIni={hariIni} adaJurnal={!!a.jurnal_id} selesai={muat} />}
+            : <FormAbsen jenis="pulang" adaJurnal={!!a.jurnal_id} selesai={muat} />}
         </>
       )}
 
@@ -103,8 +103,8 @@ export function FormJurnal({ absen, selesai }) {
   )
 }
 
-function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
-  const { profil } = useAuth()
+function FormAbsen({ jenis, industri, sekolah, adaJurnal, selesai }) {
+  const { profil, tz } = useAuth()
   const masuk = jenis === 'masuk'
   const [mode, setMode] = useState('WFO')
   const [posisi, setPosisi] = useState(null)
@@ -126,12 +126,13 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
   // dan tidak menunggu paraf guru (cukup jurnal sudah tersimpan).
   const lokasi = masuk ? MODE_KERJA[mode].lokasi : null
   const perluRadius = lokasi != null
+  const tanpaIndustri = masuk && mode === 'WFO' && !industri
   const target = lokasi === 'industri' ? industri : lokasi === 'sekolah' ? sekolah : null
   const adaTarget = target?.latitude != null && target?.longitude != null
   const jarak = posisi && adaTarget ? hitungJarak(posisi.lat, posisi.lng, target.latitude, target.longitude) : null
   const dalamRadius = jarak != null && jarak <= target.radius_meter
   const luarRadius = jarak != null && !dalamRadius
-  const siap = foto && (masuk ? (perluRadius ? !!posisi : true) : adaJurnal)
+  const siap = foto && !tanpaIndustri && (masuk ? (perluRadius ? !!posisi : true) : adaJurnal)
 
   const kirim = async () => {
     setKonfirmasi(false); setSibuk(true); setError('')
@@ -140,7 +141,7 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
       // GPS wajib hanya bila ada radius yang dicek; selain itu dicatat bila tersedia
       let p = null
       try { p = await ambilPosisi(); setPosisi(p) } catch (e) { if (perluRadius) throw e }
-      path = await unggahFoto(foto, profil.id, hariIni, jenis)
+      path = await unggahFoto(foto, profil.id, tanggalDi(tz), jenis)
       await rpc(masuk ? 'absen_masuk' : 'absen_pulang', { ...(masuk && { p_mode: mode }), p_lat: p?.lat ?? null, p_lng: p?.lng ?? null, p_foto: path })
       selesai()
     } catch (e) {
@@ -171,7 +172,8 @@ function FormAbsen({ jenis, hariIni, industri, sekolah, adaJurnal, selesai }) {
           </span>
           <button type="button" onClick={cariPosisi} disabled={mencari} aria-label="Perbarui lokasi" className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-black/5"><RefreshCw className={`size-4 ${mencari ? 'animate-spin' : ''}`} /></button>
         </div>
-        {perluRadius && !adaTarget && <p className="mt-1 font-medium">Titik lokasi {labelMode(mode)} belum diatur admin. Absen tetap bisa dilakukan.</p>}
+        {tanpaIndustri && <p className="mt-1 font-medium text-red-700">Industri belum ditentukan. Hubungi guru pembimbing, atau pilih WFH Sekolah / WFH Rumah.</p>}
+        {perluRadius && !tanpaIndustri && !adaTarget && <p className="mt-1 font-medium">Titik lokasi {labelMode(mode)} belum diatur admin. Absen tetap bisa dilakukan.</p>}
         {masuk && !perluRadius && <p className="mt-1">WFH di rumah: tidak ada batas radius.</p>}
         {jarak != null && (
           <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">

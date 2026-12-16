@@ -24,6 +24,7 @@ await db.exec(sql('002_storage.sql'))
 await db.exec(sql('004_mode_kerja.sql'))
 await db.exec(sql('005_di_luar_radius.sql'))
 await db.exec(sql('006_koreksi_dan_catatan.sql'))
+await db.exec(sql('007_lupa_absen.sql'))
 
 const id = (n) => `00000000-0000-0000-0000-00000000000${n}`
 const [ADMIN, GURU, SISWA, SISWA2, GURU2] = [1, 2, 3, 4, 5].map(id)
@@ -135,8 +136,8 @@ const sisip = (hari, mode = 'WFO', lat = -6.2, lng = 106.8, jam = '08:00') => db
    from penempatan_pkl where siswa_id = '${SISWA}' returning id`, [hari, mode, lat, lng, `${SISWA}/lama-${hari}.jpg`, jam])
 await upload(SISWA, 'k1'); await upload(SISWA, 'k2'); await upload(SISWA, 'k3'); await upload(SISWA, 'k4')
 const ajukan = (uid, tgl, jenis, alasan, extra = {}) => as(uid,
-  `select * from ajukan_koreksi($1::date, $2, $3, $4, $5, $6, $7::time, $8, $9)`,
-  [tgl, jenis, alasan, extra.bukti ?? null, extra.mode ?? null, extra.izin ?? null, extra.jam ?? null, extra.kegiatan ?? null, extra.kendala ?? null])
+  `select * from ajukan_koreksi($1::date, $2, $3, $4, $5, $6, $7::time, $8, $9, $10::time)`,
+  [tgl, jenis, alasan, extra.bukti ?? null, extra.mode ?? null, extra.izin ?? null, extra.jam ?? null, extra.kegiatan ?? null, extra.kendala ?? null, extra.jamMasuk ?? null])
 const tgl = async (n) => (await db.query(`select (hari_ini()-$1::int)::text d`, [n])).rows[0].d
 const kemarin = await tgl(1)
 
@@ -249,5 +250,22 @@ await gagal(GURU, `select proses_koreksi($1,'disetujui')`, [kc.id], /sudah berub
 // -- di luar periode PKL --
 await as(GURU, `select atur_jadwal($1, hari_ini()-1, hari_ini()+30, $2)`, [SISWA, ind.id])
 await assert.rejects(ajukan(SISWA, await tgl(3), 'izin_susulan', 'x', { izin: 'sakit', bukti: foto(SISWA, 'k1') }), /di luar periode/); ok('tanggal di luar periode PKL ditolak')
+
+// ---- 007: lupa absen masuk ----
+await db.exec(`delete from absensi; delete from koreksi_absensi`)
+await as(GURU, `select atur_jadwal($1, hari_ini()-10, hari_ini()+30, $2)`, [SISWA, ind.id])
+await assert.rejects(ajukan(SISWA, await tgl(0), 'lupa_absen', 'lupa', { mode: 'WFO', jamMasuk: '08:00', jam: '17:00', kegiatan: 'Belajar', bukti: foto(SISWA, 'k1') }), /Absen Masuk biasa/); ok('lupa_absen hari ini ditolak')
+await assert.rejects(ajukan(SISWA, await tgl(4), 'lupa_absen', 'lupa', { mode: 'WFO', jamMasuk: '08:00', jam: '17:00', kegiatan: 'Belajar', bukti: foto(SISWA, 'k1') }), /maksimal 3 hari/); ok('lupa_absen dibatasi maksimal 3 hari')
+await assert.rejects(ajukan(SISWA, kemarin, 'lupa_absen', 'lupa', { mode: 'WFO', jamMasuk: '17:00', jam: '08:00', kegiatan: 'Belajar', bukti: foto(SISWA, 'k1') }), /setelah jam masuk/); ok('lupa_absen jam pulang harus setelah jam masuk')
+await assert.rejects(ajukan(SISWA, kemarin, 'lupa_absen', 'lupa', { mode: 'WFO', jamMasuk: '08:00', jam: '17:00', kegiatan: ' ', bukti: foto(SISWA, 'k1') }), /Kegiatan .* wajib/); ok('lupa_absen wajib isi kegiatan')
+await assert.rejects(ajukan(SISWA, kemarin, 'lupa_absen', 'lupa', { mode: 'WFO', jamMasuk: '08:00', jam: '17:00', kegiatan: 'Belajar' }), /Foto bukti kehadiran wajib/); ok('lupa_absen wajib bukti foto')
+const [kl] = await ajukan(SISWA, kemarin, 'lupa_absen', 'HP mati saat datang', { mode: 'WFO', jamMasuk: '08:15', jam: '16:45', kegiatan: 'Instalasi server', kendala: 'Tidak ada', bukti: foto(SISWA, 'k1') })
+assert.equal((await as(GURU, `select jam_masuk_baru::text from v_koreksi where id=$1`, [kl.id]))[0].jam_masuk_baru, '08:15:00')
+await as(GURU, `select proses_koreksi($1,'disetujui')`, [kl.id])
+;[ab] = await as(SISWA, `select *, to_char(jam_masuk at time zone 'Asia/Jakarta','HH24:MI') jm, to_char(jam_pulang at time zone 'Asia/Jakarta','HH24:MI') jp from v_absensi where tanggal=$1`, [kemarin])
+assert.equal(ab.status_kehadiran, 'hadir'); assert.equal(ab.jm, '08:15'); assert.equal(ab.jp, '16:45')
+assert.equal(ab.status_pulang, 'Sudah Pulang'); assert.equal(ab.status_paraf, 'disetujui'); assert.equal(ab.dikoreksi, true)
+assert.equal(ab.foto_masuk, foto(SISWA, 'k1')); ok('lupa_absen disetujui: absensi + jurnal tercatat lengkap')
+await assert.rejects(ajukan(SISWA, kemarin, 'lupa_absen', 'lagi', { mode: 'WFO', jamMasuk: '08:00', jam: '17:00', kegiatan: 'x', bukti: foto(SISWA, 'k2') }), /sudah tercatat/); ok('lupa_absen ditolak bila tanggal sudah punya catatan')
 
 console.log(`\nSemua ${n} pengujian lulus.`)

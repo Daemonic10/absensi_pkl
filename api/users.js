@@ -4,10 +4,12 @@ import { createClient } from '@supabase/supabase-js'
 const DOMAIN = process.env.LOGIN_DOMAIN || 'pkl.local'
 
 export default async function handler(req, res) {
+  const fail = (status, error) => res.status(status).json({ error })
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY)
+    return fail(500, 'Konfigurasi server Supabase belum lengkap')
   const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
-  const fail = (status, error) => res.status(status).json({ error })
 
   const token = req.headers.authorization?.replace('Bearer ', '')
   const { data: auth } = token ? await db.auth.getUser(token) : { data: {} }
@@ -18,11 +20,20 @@ export default async function handler(req, res) {
   const b = req.body || {}
   try {
     if (req.method === 'DELETE') {
+      if (!b.id) return fail(400, 'ID akun wajib diisi')
       if (b.id === auth.user.id) return fail(400, 'Tidak bisa menghapus akun sendiri')
-      // Kumpulkan file foto siswa sebelum datanya terhapus (cascade)
-      const { data: rows } = await db.from('v_absensi')
-        .select('foto_masuk,foto_pulang,bukti_izin').eq('siswa_id', b.id)
-      const files = (rows || []).flatMap((r) => [r.foto_masuk, r.foto_pulang, r.bukti_izin]).filter(Boolean)
+      // Kumpulkan seluruh file foto siswa (absensi + bukti/jejak koreksi) sebelum datanya terhapus (cascade)
+      const [{ data: rows }, { data: pen }] = await Promise.all([
+        db.from('v_absensi').select('foto_masuk,foto_pulang,bukti_izin').eq('siswa_id', b.id),
+        db.from('penempatan_pkl').select('id').eq('siswa_id', b.id).maybeSingle(),
+      ])
+      const { data: kor } = pen?.id
+        ? await db.from('koreksi_absensi').select('bukti,nilai_lama').eq('penempatan_id', pen.id)
+        : { data: [] }
+      const files = [...new Set([
+        ...(rows || []).flatMap((r) => [r.foto_masuk, r.foto_pulang, r.bukti_izin]),
+        ...(kor || []).flatMap((k) => [k.bukti, k.nilai_lama?.foto_masuk]),
+      ].filter(Boolean))]
       const { error } = await db.auth.admin.deleteUser(b.id)
       if (error) throw error
       if (files.length) await db.storage.from('pkl-foto').remove(files)
@@ -54,10 +65,16 @@ export default async function handler(req, res) {
       if (error) throw error
       id = data.user.id
     } else {
+      if (!id) return fail(400, 'ID akun wajib diisi')
       const { data: target } = await db.from('users').select('role').eq('id', id).single()
       if (!target || target.role === 'superadmin') return fail(400, 'Akun tidak bisa diubah')
+      if (target.role !== b.role) return fail(400, 'Role tidak bisa diubah')
+      const { data: dup } = await db.from('users').select('id').eq('username', username).neq('id', id).maybeSingle()
+      if (dup) return fail(400, 'Username sudah dipakai')
       const { error } = await db.auth.admin.updateUserById(id, {
-        email, email_confirm: true, ...(b.password && { password: b.password }),
+        email, email_confirm: true,
+        user_metadata: { nama: profile.nama, username },
+        ...(b.password && { password: b.password }),
       })
       if (error) throw error
     }

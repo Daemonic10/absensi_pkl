@@ -10,19 +10,24 @@ export function AuthProvider({ children }) {
   const [akun, setAkun] = useState({ profil: null, tz: 'Asia/Jakarta', error: null, untuk: null })
 
   useEffect(() => {
-    const { data } = supabase.auth.onAuthStateChange((_e, s) => setUserId(s?.user.id ?? null))
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setUserId(s?.user?.id ?? null))
     return () => data.subscription.unsubscribe()
   }, [])
 
   useEffect(() => {
-    if (!userId) return
+    if (!userId) {
+      setAkun({ profil: null, tz: 'Asia/Jakarta', error: null, untuk: null })
+      return
+    }
+    let aktif = true
     Promise.all([
       ambil(supabase.from('users').select('*').eq('id', userId).single()),
       ambil(supabase.from('pengaturan_sekolah').select('zona_waktu').single()),
     ]).then(
-      ([profil, s]) => setAkun({ profil, tz: s.zona_waktu, error: null, untuk: userId }),
-      (e) => setAkun((a) => ({ ...a, profil: null, error: e.message, untuk: userId })),
+      ([profil, s]) => aktif && setAkun({ profil, tz: s.zona_waktu, error: null, untuk: userId }),
+      (e) => aktif && setAkun((a) => ({ ...a, profil: null, error: e.message, untuk: userId })),
     )
+    return () => { aktif = false }
   }, [userId])
 
   const loading = userId === undefined || (userId !== null && akun.untuk !== userId)

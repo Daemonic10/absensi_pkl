@@ -163,17 +163,31 @@ export default function Industri() {
     setForm((f) => ({ ...f, alamat }))
     cari(alamat, 1000)
   }
+  const bukaForm = (r = null) => {
+    hentikanCari()
+    sebelumAuto.current = terakhirAuto.current = null
+    radiusManual.current = Boolean(r)
+    setInfoRadius(null); setCariAlamat(null); setPesan('')
+    setForm(r ? { ...r, alamat: r.alamat || '' } : KOSONG)
+  }
   const tutupForm = () => { hentikanCari(); sebelumAuto.current = terakhirAuto.current = null; radiusManual.current = false; setInfoRadius(null); setCariAlamat(null); setForm(null) }
   // Mengubah radius lewat kolom di bawah peta = pilihan manual, jangan ditimpa pencarian alamat berikutnya
-  const ubahPeta = (v) => { if (String(v.radius_meter) !== String(form.radius_meter)) radiusManual.current = true; setForm(v) }
+  const ubahPeta = (fn) => setForm((f) => {
+    if (!f) return f
+    const v = typeof fn === 'function' ? fn(f) : fn
+    if (String(v.radius_meter) !== String(f.radius_meter)) radiusManual.current = true
+    return v
+  })
   const toggleHari = (h) => setForm({ ...form, hari_kerja: form.hari_kerja.includes(h) ? form.hari_kerja.filter((x) => x !== h) : [...form.hari_kerja, h].sort() })
 
   const simpan = async (e) => {
     e.preventDefault()
     if (!form.hari_kerja.length) return setPesan('Pilih minimal satu hari kerja')
-    setSibuk(true); setPesan('')
     const { id, created_at, ...isi } = form
     const nilai = { ...isi, latitude: +isi.latitude, longitude: +isi.longitude, radius_meter: +isi.radius_meter }
+    if (isi.latitude === '' || isi.longitude === '' || !Number.isFinite(nilai.latitude) || !Number.isFinite(nilai.longitude))
+      return setPesan('Pilih titik lokasi di peta atau isi latitude dan longitude')
+    setSibuk(true); setPesan('')
     try {
       await ambil(id ? supabase.from('industri').update(nilai).eq('id', id) : supabase.from('industri').insert(nilai))
       tutupForm(); muat()
@@ -192,7 +206,7 @@ export default function Industri() {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold tracking-tight">Industri / DUDI</h1>
-        <Button onClick={() => { setPesan(''); setForm(KOSONG) }}><Plus className="size-4" />Tambah</Button>
+        <Button onClick={() => bukaForm()}><Plus className="size-4" />Tambah</Button>
       </div>
       <Alert>{error}</Alert>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -207,7 +221,7 @@ export default function Industri() {
             <td className="whitespace-nowrap">{r.radius_meter} m</td>
             <td className="whitespace-nowrap">{ringkasHari(r.hari_kerja)}</td>
             <td className="whitespace-nowrap">
-              <Button variant="secondary" aria-label="Ubah" onClick={() => { setPesan(''); radiusManual.current = true; setForm({ ...r, alamat: r.alamat || '' }) }}><Pencil className="size-4" /></Button>{' '}
+              <Button variant="secondary" aria-label="Ubah" onClick={() => bukaForm(r)}><Pencil className="size-4" /></Button>{' '}
               <Button variant="danger" aria-label="Hapus" onClick={() => hapus(r)}><Trash2 className="size-4" /></Button>
             </td>
           </tr>

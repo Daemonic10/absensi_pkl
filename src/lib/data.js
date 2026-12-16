@@ -27,7 +27,7 @@ export async function apiUsers(method, body) {
     body: JSON.stringify(body),
   })
   const json = await res.json().catch(() => ({ error: 'API /api/users tidak tersedia (gunakan "vercel dev" saat lokal)' }))
-  if (!res.ok) throw new Error(json.error)
+  if (!res.ok) throw new Error(json.error || 'Terjadi kesalahan pada server')
   return json
 }
 

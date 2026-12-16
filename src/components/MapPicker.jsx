@@ -25,10 +25,14 @@ function Kontrol({ posisi, onPick }) {
 export default function MapPicker({ value, onChange }) {
   const [error, setError] = useState('')
   const { latitude: lat, longitude: lng, radius_meter: radius } = value
-  const ada = lat !== '' && lng !== '' && lat != null && lng != null
-  const posisi = ada ? [Number(lat), Number(lng)] : null
-  const pilih = (a, b) => onChange({ ...value, latitude: +a.toFixed(7), longitude: +b.toFixed(7) })
-  const set = (k) => (e) => onChange({ ...value, [k]: e.target.value })
+  const latNum = Number(lat), lngNum = Number(lng)
+  const ada = lat !== '' && lng !== '' && lat != null && lng != null && Number.isFinite(latNum) && Number.isFinite(lngNum)
+  const posisi = ada ? [latNum, lngNum] : null
+  const pilih = (a, b) => onChange((prev) => ({ ...prev, latitude: +a.toFixed(7), longitude: +b.toFixed(7) }))
+  const set = (k) => (e) => {
+    const val = e.target.value
+    onChange((prev) => ({ ...prev, [k]: val }))
+  }
 
   return (
     <div className="space-y-3 tabular-nums">

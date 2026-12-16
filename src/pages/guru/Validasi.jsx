@@ -32,7 +32,7 @@ export default function Validasi() {
       </div>
       <Alert>{error}</Alert>
       {!daftar.length && <Card className="text-center text-sm text-neutral-500">Tidak ada yang menunggu validasi.</Card>}
-      {daftar.map((r) => <Item key={r.id} r={r} jenis={tab} selesai={muat} />)}
+      {daftar.map((r) => <Item key={`${tab}-${r.id}`} r={r} jenis={tab} selesai={muat} />)}
     </div>
   )
 }
