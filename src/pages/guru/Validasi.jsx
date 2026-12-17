@@ -11,7 +11,7 @@ import { Alert, Badge, Button, Card, FotoLink, Loading, StatusKehadiran, inputCl
 export default function Validasi() {
   const { profil } = useAuth()
   const [tab, setTab] = useState('izin')
-  const { data, error, loading, muat } = useData(async () => {
+  const { data, error, loading, refreshing, muat } = useData(async () => {
     const dasar = () => supabase.from('v_absensi').select('*').eq('guru_id', profil.id).order('tanggal', { ascending: false }).limit(200)
     const [izin, jurnal, koreksi] = await Promise.all([
       ambil(dasar().eq('status_validasi', 'pending')),
@@ -21,7 +21,7 @@ export default function Validasi() {
     return { izin, jurnal, koreksi }
   })
 
-  if (loading) return <Loading />
+  if (loading || refreshing) return <Loading />
   const daftar = data?.[tab] || []
   return (
     <div className="mx-auto max-w-2xl space-y-3">
@@ -31,7 +31,7 @@ export default function Validasi() {
         ))}
       </div>
       <Alert>{error}</Alert>
-      {!daftar.length && <Card className="text-center text-sm text-neutral-500">Tidak ada yang menunggu validasi.</Card>}
+      {!daftar.length && !error && <Card className="text-center text-sm text-neutral-500">Tidak ada yang menunggu validasi.</Card>}
       {daftar.map((r) => <Item key={`${tab}-${r.id}`} r={r} jenis={tab} selesai={muat} />)}
     </div>
   )
@@ -63,7 +63,7 @@ function Item({ r, jenis, selesai }) {
           <FotoLink path={r.bukti_izin} label="Lihat surat izin / dokter" />
           <textarea rows={2} className={inputCls} placeholder="Catatan untuk siswa (wajib bila menolak)" value={catatan} onChange={(e) => setCatatan(e.target.value)} />
           <div className="flex flex-wrap gap-2">
-            <Button loading={sibuk} onClick={() => kirim('validasi_izin', { p_absensi: r.id, p_status: 'disetujui', p_catatan: catatan })}><Check className="size-4" />ACC</Button>
+            <Button loading={sibuk} onClick={() => confirm('Setujui pengajuan izin ini?') && kirim('validasi_izin', { p_absensi: r.id, p_status: 'disetujui', p_catatan: catatan })}><Check className="size-4" />ACC</Button>
             <Button variant="danger" disabled={sibuk || perluAlasan} onClick={() => kirim('validasi_izin', { p_absensi: r.id, p_status: 'ditolak', p_catatan: catatan })}><X className="size-4" />Tolak</Button>
           </div>
           {perluAlasan && <p className="text-xs text-neutral-500">Isi catatan agar tombol Tolak aktif. Siswa akan membaca alasan ini.</p>}
@@ -76,7 +76,7 @@ function Item({ r, jenis, selesai }) {
           <p className="whitespace-pre-wrap text-sm"><b>Kendala:</b> {r.kendala || '-'}</p>
           <textarea rows={3} className={inputCls} placeholder="Catatan untuk siswa (opsional)" value={catatan} onChange={(e) => setCatatan(e.target.value)} />
           <div className="flex flex-wrap gap-2">
-            <Button loading={sibuk} onClick={() => kirim('paraf_jurnal', { p_jurnal: r.jurnal_id, p_status: 'disetujui', p_catatan: catatan })}><Check className="size-4" />Paraf / ACC</Button>
+            <Button loading={sibuk} onClick={() => confirm('Paraf dan setujui jurnal ini?') && kirim('paraf_jurnal', { p_jurnal: r.jurnal_id, p_status: 'disetujui', p_catatan: catatan })}><Check className="size-4" />Paraf / ACC</Button>
             <Button variant="secondary" disabled={sibuk || !catatan.trim()} onClick={() => kirim('paraf_jurnal', { p_jurnal: r.jurnal_id, p_status: 'revisi', p_catatan: catatan })}>Minta revisi</Button>
           </div>
         </>
@@ -87,7 +87,7 @@ function Item({ r, jenis, selesai }) {
           <DetailKoreksi r={r} tz={tz} />
           <textarea rows={2} className={inputCls} placeholder="Catatan untuk siswa (wajib bila menolak)" value={catatan} onChange={(e) => setCatatan(e.target.value)} />
           <div className="flex flex-wrap gap-2">
-            <Button loading={sibuk} onClick={() => kirim('proses_koreksi', { p_koreksi: r.id, p_status: 'disetujui', p_catatan: catatan })}><Check className="size-4" />Setujui</Button>
+            <Button loading={sibuk} onClick={() => confirm('Setujui koreksi ini? Perubahan absensi akan langsung diterapkan.') && kirim('proses_koreksi', { p_koreksi: r.id, p_status: 'disetujui', p_catatan: catatan })}><Check className="size-4" />Setujui</Button>
             <Button variant="danger" disabled={sibuk || perluAlasan} onClick={() => kirim('proses_koreksi', { p_koreksi: r.id, p_status: 'ditolak', p_catatan: catatan })}><X className="size-4" />Tolak</Button>
           </div>
           {perluAlasan && <p className="text-xs text-neutral-500">Isi catatan agar tombol Tolak aktif. Siswa akan membaca alasan ini.</p>}

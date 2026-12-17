@@ -70,7 +70,7 @@ Rekap admin dan laporan guru memakai `components/Laporan.jsx`.
 ## Batasan yang perlu diketahui
 - **GPS palsu** (fake GPS) tidak bisa dideteksi aplikasi web. Cocokkan dengan foto selfie.
 - **Kamera:** `capture="user"` hanya petunjuk bagi browser. Di laptop tetap muncul pemilih file.
-  Aplikasi menolak file berumur lebih dari 2 menit, tetapi ini masih bisa diakali.
+  Aplikasi menolak file berumur lebih dari 10 menit, tetapi ini masih bisa diakali.
 - **Kapasitas:** pada 200 KB per foto, 1 GB memuat sekitar 5.000 foto. 100 siswa x 2 foto x 22 hari
   = 4.400 foto (hingga ±880 MB) per bulan. Kecilkan `OPSI_KOMPRESI` di `src/lib/image.js`,
   arsipkan foto lama, atau pakai paket berbayar.

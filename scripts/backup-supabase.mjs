@@ -1,0 +1,245 @@
+#!/usr/bin/env node
+/**
+ * Backup logis project Supabase "absen_pkl".
+ *
+ * Menghasilkan folder backup berisi:
+ *   - data/<tabel>.json  + data/<tabel>.csv  (semua tabel schema public)
+ *   - data/restore_public.sql                (INSERT statement siap pakai)
+ *   - auth/users.json                        (semua user auth via Admin API)
+ *   - storage/<bucket>/...                   (semua file storage)
+ *   - migrations/                            (salinan migrasi repo)
+ *   - manifest.json                          (ringkasan + jumlah baris)
+ *
+ * Pemakaian: node scripts/backup-supabase.mjs
+ * Butuh SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY di .env
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function loadEnv() {
+  const file = path.join(ROOT, '.env');
+  if (!fs.existsSync(file)) throw new Error('.env tidak ditemukan');
+  const env = {};
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t || t.startsWith('#')) continue;
+    const i = t.indexOf('=');
+    if (i < 0) continue;
+    env[t.slice(0, i).trim()] = t.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+  }
+  return env;
+}
+
+const env = loadEnv();
+const URL_BASE = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
+const KEY = env.SUPABASE_SERVICE_ROLE_KEY;
+if (!URL_BASE || !KEY) throw new Error('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY tidak ada di .env');
+
+const HEADERS = { apikey: KEY, Authorization: `Bearer ${KEY}` };
+const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-');
+const OUT = path.join(ROOT, 'backup', `absen_pkl_${stamp}`);
+const DATA = path.join(OUT, 'data');
+
+fs.mkdirSync(DATA, { recursive: true });
+
+const manifest = {
+  project: 'absen_pkl',
+  project_url: URL_BASE,
+  created_at: new Date().toISOString(),
+  tables: {},
+  auth_users: 0,
+  storage: { buckets: [], files: 0, bytes: 0 },
+  errors: [],
+};
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function api(url, init = {}, attempt = 1) {
+  try {
+    const res = await fetch(url, { ...init, headers: { ...HEADERS, ...(init.headers || {}) } });
+    if (!res.ok) {
+      if (res.status >= 500 && attempt < 3) {
+        await sleep(1000 * attempt);
+        return api(url, init, attempt + 1);
+      }
+      throw new Error(`${res.status} ${res.statusText} :: ${url}\n${(await res.text()).slice(0, 500)}`);
+    }
+    return res;
+  } catch (e) {
+    if (attempt < 3 && /fetch failed|ECONNRESET|ETIMEDOUT|socket hang up/i.test(String(e.message))) {
+      await sleep(1000 * attempt);
+      return api(url, init, attempt + 1);
+    }
+    throw e;
+  }
+}
+
+function csvCell(v) {
+  if (v === null || v === undefined) return '';
+  const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function sqlLiteral(v) {
+  if (v === null || v === undefined) return 'NULL';
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'NULL';
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  if (Array.isArray(v)) return `'{${v.map((x) => String(x).replace(/\\/g, '\\\\').replace(/"/g, '\\"')).join(',')}}'`;
+  if (typeof v === 'object') return `'${JSON.stringify(v).replace(/'/g, "''")}'`;
+  return `'${String(v).replace(/'/g, "''")}'`;
+}
+
+// Urutan aman terhadap foreign key
+const INSERT_ORDER = [
+  'pengaturan_sekolah',
+  'users',
+  'industri',
+  'penempatan_pkl',
+  'absensi',
+  'jurnal',
+  'koreksi_absensi',
+  'hari_libur',
+];
+
+// View (bukan tabel) tidak perlu didump datanya — definisinya ada di migrasi.
+const EXCLUDE = new Set(['v_absensi', 'v_koreksi', ...(process.env.BACKUP_EXCLUDE || '').split(',').map((s) => s.trim()).filter(Boolean)]);
+
+async function getPublicTables() {
+  const res = await api(`${URL_BASE}/rest/v1/`);
+  const spec = await res.json();
+  return Object.keys(spec.definitions || {}).filter((t) => !EXCLUDE.has(t)).sort();
+}
+
+async function dumpTable(table) {
+  const rows = [];
+  const pageSize = 1000;
+  for (let start = 0; ; start += pageSize) {
+    const res = await api(`${URL_BASE}/rest/v1/${table}?select=*`, {
+      headers: { Range: `${start}-${start + pageSize - 1}`, 'Range-Unit': 'items' },
+    });
+    const batch = await res.json();
+    rows.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+  fs.writeFileSync(path.join(DATA, `${table}.json`), JSON.stringify(rows, null, 2));
+  if (rows.length) {
+    const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+    const csv = [cols.map(csvCell).join(','), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\r\n');
+    fs.writeFileSync(path.join(DATA, `${table}.csv`), csv);
+  }
+  manifest.tables[table] = rows.length;
+  return rows;
+}
+
+function buildRestoreSql(dumps) {
+  const parts = [
+    '-- Backup data schema public (generated by scripts/backup-supabase.mjs)',
+    '-- Restore: psql "$DATABASE_URL" -f restore_public.sql',
+    'begin;',
+    '',
+  ];
+  const tables = [...INSERT_ORDER.filter((t) => dumps[t]), ...Object.keys(dumps).filter((t) => !INSERT_ORDER.includes(t)).sort()];
+  for (const table of tables) {
+    const rows = dumps[table];
+    if (!rows.length) continue;
+    const cols = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+    parts.push(`-- ${table}: ${rows.length} baris`);
+    for (const r of rows) {
+      parts.push(`insert into public.${table} (${cols.map((c) => `"${c}"`).join(', ')}) values (${cols.map((c) => sqlLiteral(r[c])).join(', ')});`);
+    }
+    parts.push('');
+  }
+  parts.push('commit;', '');
+  fs.writeFileSync(path.join(DATA, 'restore_public.sql'), parts.join('\n'));
+}
+
+async function dumpAuthUsers() {
+  const dir = path.join(OUT, 'auth');
+  fs.mkdirSync(dir, { recursive: true });
+  const users = [];
+  for (let page = 1; ; page++) {
+    const res = await api(`${URL_BASE}/auth/v1/admin/users?page=${page}&per_page=200`);
+    const body = await res.json();
+    const batch = body.users || [];
+    users.push(...batch);
+    if (!batch.length) break;
+    if (body.lastPage ? page >= body.lastPage : batch.length < 200) break;
+  }
+  fs.writeFileSync(path.join(dir, 'users.json'), JSON.stringify(users, null, 2));
+  manifest.auth_users = users.length;
+  manifest.auth_has_password_hash = users.some((u) => u.encrypted_password);
+}
+
+async function listObjects(bucket, prefix = '') {
+  const res = await api(`${URL_BASE}/storage/v1/object/list/${encodeURIComponent(bucket)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prefix, limit: 1000, offset: 0, sortBy: { column: 'name', order: 'asc' } }),
+  });
+  const items = await res.json();
+  const files = [];
+  for (const it of items) {
+    if (it.id === null) files.push(...(await listObjects(bucket, `${prefix}${it.name}/`)));
+    else files.push({ ...it, path: `${prefix}${it.name}` });
+  }
+  return files;
+}
+
+async function dumpStorage() {
+  const res = await api(`${URL_BASE}/storage/v1/bucket`);
+  const buckets = await res.json();
+  for (const b of buckets) {
+    const dest = path.join(OUT, 'storage', b.name);
+    const files = await listObjects(b.name);
+    let bytes = 0;
+    for (const f of files) {
+      const encoded = f.path.split('/').map(encodeURIComponent).join('/');
+      try {
+        const r = await api(`${URL_BASE}/storage/v1/object/${encodeURIComponent(b.name)}/${encoded}`);
+        const buf = Buffer.from(await r.arrayBuffer());
+        const target = path.join(dest, ...f.path.split('/'));
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, buf);
+        bytes += buf.length;
+      } catch (e) {
+        manifest.errors.push(`storage ${b.name}/${f.path}: ${e.message}`);
+      }
+    }
+    manifest.storage.buckets.push({ name: b.name, public: b.public, files: files.length, bytes });
+    manifest.storage.files += files.length;
+    manifest.storage.bytes += bytes;
+  }
+}
+
+async function copyMigrations() {
+  const src = path.join(ROOT, 'supabase', 'migrations');
+  if (!fs.existsSync(src)) return;
+  fs.cpSync(src, path.join(OUT, 'migrations'), { recursive: true });
+}
+
+async function main() {
+  console.log(`Backup -> ${OUT}`);
+  const tables = await getPublicTables();
+  console.log(`Tabel: ${tables.join(', ')}`);
+  const dumps = {};
+  for (const t of tables) {
+    dumps[t] = await dumpTable(t);
+    console.log(`  ${t}: ${dumps[t].length} baris`);
+  }
+  buildRestoreSql(dumps);
+  await dumpAuthUsers();
+  console.log(`  auth.users: ${manifest.auth_users}`);
+  await dumpStorage();
+  console.log(`  storage: ${manifest.storage.files} file, ${manifest.storage.bytes} byte`);
+  await copyMigrations();
+  fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  console.log('Selesai.');
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

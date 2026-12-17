@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { pesanGalat } from './galat'
 
 export async function ambil(query) {
   const { data, error } = await query
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(pesanGalat(error.message))
   return data
 }
 
@@ -21,28 +22,52 @@ export const rpc = (nama, args) => ambil(supabase.rpc(nama, args))
 
 export async function apiUsers(method, body) {
   const { data } = await supabase.auth.getSession()
-  const res = await fetch('/api/users', {
-    method,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` },
-    body: JSON.stringify(body),
-  })
+  let res
+  try {
+    res = await fetch('/api/users', {
+      method,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token}` },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    throw new Error('Tidak dapat terhubung ke server. Periksa koneksi internet lalu coba lagi.')
+  }
   const json = await res.json().catch(() => ({ error: 'API /api/users tidak tersedia (gunakan "vercel dev" saat lokal)' }))
-  if (!res.ok) throw new Error(json.error || 'Terjadi kesalahan pada server')
+  if (!res.ok) throw new Error(pesanGalat(json.error || 'Terjadi kesalahan pada server', 'Terjadi kesalahan pada server'))
   return json
 }
 
-/** Muat data async; `muat()` untuk memuat ulang. */
+/** Muat data async; `muat()` memuat ulang tanpa menghapus data lama bila gagal. */
 export function useData(loader, deps = []) {
-  const [state, setState] = useState({ data: null, error: null, loading: true })
+  const [state, setState] = useState({ data: null, error: null, loading: true, refreshing: false })
   const [versi, setVersi] = useState(0)
   useEffect(() => {
     let aktif = true
+    setState((s) => ({
+      data: s.data,
+      error: null,
+      loading: s.data === null,
+      refreshing: s.data !== null,
+    }))
     loader().then(
-      (data) => aktif && setState({ data, error: null, loading: false }),
-      (e) => aktif && setState({ data: null, error: e.message, loading: false }),
+      (data) => aktif && setState({ data, error: null, loading: false, refreshing: false }),
+      (e) => aktif && setState((s) => ({
+        data: s.data,
+        error: pesanGalat(e?.message, 'Terjadi kesalahan. Coba lagi beberapa saat lagi.'),
+        loading: false,
+        refreshing: false,
+      })),
     )
     return () => { aktif = false }
   }, [versi, ...deps])
-  const muat = useCallback(() => setVersi((v) => v + 1), [])
+  const muat = useCallback(() => {
+    setState((s) => ({
+      data: s.data,
+      error: null,
+      loading: s.data === null,
+      refreshing: s.data !== null,
+    }))
+    setVersi((v) => v + 1)
+  }, [])
   return { ...state, muat }
 }

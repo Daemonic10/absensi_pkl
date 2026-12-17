@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { ambil, useData } from '../../lib/data'
 import { useAuth } from '../../context/AuthContext'
@@ -10,7 +11,7 @@ export default function Monitoring() {
   const [sekarang, setSekarang] = useState(new Date())
   const hariIni = tanggalDi(tz, sekarang)
 
-  const { data, error, loading, muat } = useData(async () => {
+  const { data, error, loading, refreshing, muat } = useData(async () => {
     const [siswa, absensi, libur] = await Promise.all([
       ambil(supabase.from('penempatan_pkl')
         .select('*, siswa:users!penempatan_pkl_siswa_id_fkey(nama,kelas), industri(nama_industri,hari_kerja)')
@@ -43,7 +44,14 @@ export default function Monitoring() {
 
   return (
     <div className="space-y-3">
-      <h1 className="text-xl font-semibold tracking-tight">Kehadiran {formatTanggal(hariIni, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold tracking-tight">Kehadiran {formatTanggal(hariIni, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+        {refreshing && (
+          <span role="status" aria-live="polite" className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-500">
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />Memperbarui…
+          </span>
+        )}
+      </div>
       <Alert>{error}</Alert>
       <Table kolom={['Siswa', 'Industri', 'Status', 'Masuk', 'Pulang', 'Jurnal']} kosong={!baris.length}>
         {baris.map(({ p, a, aktif, belum, libur }) => (

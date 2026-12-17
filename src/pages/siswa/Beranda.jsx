@@ -16,14 +16,15 @@ import { useHariIni } from './useHariIni'
 
 export default function Beranda() {
   const { tz } = useAuth()
-  const { data, error, loading, muat, hariIni, terkunci } = useHariIni()
-  if (loading) return <Loading />
-  if (error) return <Alert>{error}</Alert>
+  const { data, error, loading, refreshing, muat, hariIni, terkunci } = useHariIni()
+  if (loading || refreshing) return <Loading />
+  if (!data) return error ? <Alert>{error}</Alert> : <Loading />
   const { penempatan: p, sekolah, absen: a, libur } = data
   const bisaMasuk = !a || a.status_validasi === 'ditolak'
 
   return (
     <div className="space-y-4">
+      {error && <Alert>{error}</Alert>}
       <section className="flex items-start justify-between gap-3 rounded-3xl bg-brand p-5 text-black">
         <div className="min-w-0">
           <p className="text-xs font-medium text-black/60">{formatTanggal(hariIni, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
@@ -45,7 +46,7 @@ export default function Beranda() {
         </Card>
       ) : bisaMasuk ? (
         <>
-          {libur && <Alert warna="blue">Hari ini libur: <b>{libur.keterangan}</b>. Jika Anda tetap masuk bekerja, silakan absen seperti biasa.</Alert>}
+          {libur && <Alert warna="blue">Hari ini libur: <b>{libur.keterangan}</b>. Jika Anda tetap masuk bekerja, silakan absen seperti biasa. Jika tidak absen, hari ini otomatis dihitung sebagai libur (tidak perlu mengajukan izin).</Alert>}
           {a && <Alert warna="red">Pengajuan {a.status_kehadiran} hari ini ditolak.{a.catatan_validasi && <> Alasan guru: <b>{a.catatan_validasi}</b>.</>} Silakan absen masuk atau ajukan ulang.</Alert>}
           <FormAbsen jenis="masuk" industri={p.industri} sekolah={sekolah} selesai={muat} />
         </>
@@ -109,24 +110,27 @@ function FormAbsen({ jenis, industri, sekolah, adaJurnal, selesai }) {
   const masuk = jenis === 'masuk'
   const [mode, setMode] = useState('WFO')
   const [posisi, setPosisi] = useState(null)
-  const [mencari, setMencari] = useState(true)
+  const [mencari, setMencari] = useState(false)
+  const [gpsError, setGpsError] = useState('')
   const [foto, setFoto] = useState(null)
   const [error, setError] = useState('')
   const [sibuk, setSibuk] = useState(false)
   const [konfirmasi, setKonfirmasi] = useState(false)
 
   const cariPosisi = async () => {
-    setMencari(true); setError('')
-    try { setPosisi(await ambilPosisi()) } catch (e) { setPosisi(null); setError(e.message) }
+    setMencari(true); setGpsError('')
+    try { setPosisi(await ambilPosisi()) } catch (e) { setPosisi(null); setGpsError(e.message) }
     setMencari(false)
   }
-  useEffect(() => { cariPosisi() }, [])
 
   // WFO = radius industri, WFH Sekolah = radius sekolah, WFH Rumah = tanpa radius.
   // Di luar radius hanya diberi peringatan (tidak memblokir). Absen pulang tidak dibatasi radius
   // dan tidak menunggu paraf guru (cukup jurnal sudah tersimpan).
   const lokasi = masuk ? MODE_KERJA[mode].lokasi : null
   const perluRadius = lokasi != null
+  useEffect(() => {
+    if (perluRadius && !posisi) cariPosisi()
+  }, [perluRadius])
   const tanpaIndustri = masuk && mode === 'WFO' && !industri
   const target = lokasi === 'industri' ? industri : lokasi === 'sekolah' ? sekolah : null
   const adaTarget = target?.latitude != null && target?.longitude != null
@@ -139,9 +143,16 @@ function FormAbsen({ jenis, industri, sekolah, adaJurnal, selesai }) {
     setKonfirmasi(false); setSibuk(true); setError('')
     let path
     try {
-      // GPS wajib hanya bila ada radius yang dicek; selain itu dicatat bila tersedia
-      let p = null
-      try { p = await ambilPosisi(); setPosisi(p) } catch (e) { if (perluRadius) throw e }
+      // GPS wajib hanya bila ada radius yang dicek; selain itu dicatat bila tersedia.
+      // Bila posisi sudah didapat saat halaman dibuka, pakai sebagai cadangan agar tidak gagal.
+      let p = posisi
+      try {
+        const baru = await ambilPosisi()
+        p = baru
+        setPosisi(baru)
+      } catch (e) {
+        if (!p && perluRadius) throw e
+      }
       path = await unggahFoto(foto, profil.id, tanggalDi(tz), jenis)
       await rpc(masuk ? 'absen_masuk' : 'absen_pulang', { ...(masuk && { p_mode: mode }), p_lat: p?.lat ?? null, p_lng: p?.lng ?? null, p_foto: path })
       selesai()
@@ -176,6 +187,7 @@ function FormAbsen({ jenis, industri, sekolah, adaJurnal, selesai }) {
         {tanpaIndustri && <p className="mt-1 font-medium text-red-700">Industri belum ditentukan. Hubungi guru pembimbing, atau pilih WFH Sekolah / WFH Rumah.</p>}
         {perluRadius && !tanpaIndustri && !adaTarget && <p className="mt-1 font-medium">Titik lokasi {labelMode(mode)} belum diatur admin. Absen tetap bisa dilakukan.</p>}
         {masuk && !perluRadius && <p className="mt-1">WFH di rumah: tidak ada batas radius.</p>}
+        {perluRadius && gpsError && !mencari && <p role="alert" className="mt-1 text-xs font-medium text-red-700">{gpsError}</p>}
         {jarak != null && (
           <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
             Jarak Anda <b>{Math.round(jarak)} m</b> (maks. {target.radius_meter} m){' '}

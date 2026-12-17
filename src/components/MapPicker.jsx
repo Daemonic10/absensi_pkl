@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Marker, Circle, useMap, useMapEvents } from 'r
 import L from 'leaflet'
 import { LocateFixed } from 'lucide-react'
 import { ambilPosisi } from '../lib/haversine'
+import { pesanGalat } from '../lib/galat'
 import { Button, Field, inputCls } from './ui'
 
 const pin = L.divIcon({
@@ -24,6 +25,7 @@ function Kontrol({ posisi, onPick }) {
 /** value: { latitude, longitude, radius_meter } */
 export default function MapPicker({ value, onChange }) {
   const [error, setError] = useState('')
+  const [mencari, setMencari] = useState(false)
   const { latitude: lat, longitude: lng, radius_meter: radius } = value
   const latNum = Number(lat), lngNum = Number(lng)
   const ada = lat !== '' && lng !== '' && lat != null && lng != null && Number.isFinite(latNum) && Number.isFinite(lngNum)
@@ -32,6 +34,17 @@ export default function MapPicker({ value, onChange }) {
   const set = (k) => (e) => {
     const val = e.target.value
     onChange((prev) => ({ ...prev, [k]: val }))
+  }
+  const pakaiLokasi = async () => {
+    setMencari(true); setError('')
+    try {
+      const p = await ambilPosisi()
+      pilih(p.lat, p.lng)
+    } catch (e) {
+      setError(pesanGalat(e?.message, 'Gagal membaca lokasi. Pastikan GPS aktif dan izin lokasi diberikan.', true))
+    } finally {
+      setMencari(false)
+    }
   }
 
   return (
@@ -57,7 +70,7 @@ export default function MapPicker({ value, onChange }) {
           <Field label="Radius (m)"><input required type="number" min="10" className={inputCls} value={radius} onChange={set('radius_meter')} /></Field>
         </div>
       </div>
-      <Button variant="secondary" className="w-full sm:w-auto" onClick={() => ambilPosisi().then((p) => pilih(p.lat, p.lng), (e) => setError(e.message))}>
+      <Button variant="secondary" className="w-full sm:w-auto" loading={mencari} onClick={pakaiLokasi}>
         <LocateFixed className="size-4" />Pakai lokasi saya
       </Button>
       {error && <p className="rounded-xl bg-black px-3 py-2 text-xs font-medium text-white">{error}</p>}

@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CircleX, Printer } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { ambilSemua, ambil, useData } from '../lib/data'
+import { gabungLiburOtomatis } from '../lib/libur'
 import { useAuth } from '../context/AuthContext'
 import { formatTanggal, geserHari, jamDi, seninDari, tanggalDi } from '../lib/date'
 import { labelMode } from '../lib/mode'
@@ -15,23 +16,47 @@ export default function Laporan() {
   const [sampai, setSampai] = useState(geserHari(seninDari(hariIni), 6))
   const [f, setF] = useState({ siswa: '', industri: '', jurusan: '' })
 
-  const { data, error, loading } = useData(async () => {
-    const [rows, sekolah] = await Promise.all([
+  const { data, error, loading, refreshing } = useData(async () => {
+    const [rows, sekolah, penempatan, libur] = await Promise.all([
       ambilSemua(() => supabase.from('v_absensi').select('*').gte('tanggal', dari).lte('tanggal', sampai)
         .order('tanggal').order('nama_siswa').order('id')),
       ambil(supabase.from('pengaturan_sekolah').select('nama_sekolah').single()),
+      ambil(supabase.from('penempatan_pkl').select('siswa_id, industri_id, tgl_mulai, tgl_selesai, siswa:users!penempatan_pkl_siswa_id_fkey(nama,kelas,jurusan), industri(nama_industri)')),
+      ambil(supabase.from('hari_libur').select('*').gte('tanggal', dari).lte('tanggal', sampai)),
     ])
-    return { rows, sekolah: sekolah.nama_sekolah }
+    return { rows, sekolah: sekolah.nama_sekolah, penempatan, libur, dari, sampai }
   }, [dari, sampai])
 
-  const rows = data?.rows || []
+  const sesuai = !!data && data.dari === dari && data.sampai === sampai
+  const memuat = loading || refreshing || (!error && !sesuai)
+  const semuaRows = useMemo(
+    () => (sesuai ? gabungLiburOtomatis(data.rows, data.penempatan, data.libur, hariIni) : []),
+    [sesuai, data, hariIni],
+  )
   const opsi = useMemo(() => {
-    const unik = (k, v) => [...new Map(rows.filter((r) => r[k]).map((r) => [r[k], r[v]])).entries()]
+    const sumber = semuaRows
+    const unik = (k, v) => [...new Map(sumber.filter((r) => r[k]).map((r) => [r[k], r[v]])).entries()]
       .sort((a, b) => a[1].localeCompare(b[1]))
     return { siswa: unik('siswa_id', 'nama_siswa'), industri: unik('industri_id', 'nama_industri'), jurusan: unik('jurusan', 'jurusan') }
-  }, [data])
-  const tampil = rows.filter((r) =>
-    (!f.siswa || r.siswa_id === f.siswa) && (!f.industri || r.industri_id === f.industri) && (!f.jurusan || r.jurusan === f.jurusan))
+  }, [semuaRows])
+  const fAman = {
+    siswa: opsi.siswa.some(([id]) => id === f.siswa) ? f.siswa : '',
+    industri: opsi.industri.some(([id]) => id === f.industri) ? f.industri : '',
+    jurusan: opsi.jurusan.some(([id]) => id === f.jurusan) ? f.jurusan : '',
+  }
+  useEffect(() => {
+    setF((prev) => {
+      const ada = (k) => !prev[k] || opsi[k].some(([id]) => id === prev[k])
+      if (ada('siswa') && ada('industri') && ada('jurusan')) return prev
+      return {
+        siswa: ada('siswa') ? prev.siswa : '',
+        industri: ada('industri') ? prev.industri : '',
+        jurusan: ada('jurusan') ? prev.jurusan : '',
+      }
+    })
+  }, [opsi])
+  const tampil = semuaRows.filter((r) =>
+    (!fAman.siswa || r.siswa_id === fAman.siswa) && (!fAman.industri || r.industri_id === fAman.industri) && (!fAman.jurusan || r.jurusan === fAman.jurusan))
 
   const jumlah = {
     Hadir: tampil.filter((r) => r.status_kehadiran === 'hadir').length,
@@ -47,7 +72,7 @@ export default function Laporan() {
   }
   const select = (k, label) => (
     <Field label={label}>
-      <select className={inputCls} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })}>
+      <select className={inputCls} value={fAman[k]} onChange={(e) => setF({ ...fAman, [k]: e.target.value })}>
         <option value="">Semua</option>
         {opsi[k].map(([id, nama]) => <option key={id} value={id}>{nama}</option>)}
       </select>
@@ -62,7 +87,7 @@ export default function Laporan() {
           <h1 className="text-3xl font-semibold leading-[1.1] tracking-tight sm:text-4xl">Laporan<br />Absensi</h1>
           <p className="mt-2 text-sm text-black/70">{formatTanggal(dari)} s.d. {formatTanggal(sampai)}</p>
         </div>
-        <Button variant="dark" className="w-full sm:w-auto" onClick={() => window.print()} disabled={loading || !tampil.length}>
+        <Button variant="dark" className="w-full sm:w-auto" onClick={() => window.print()} disabled={memuat || !tampil.length}>
           <Printer className="size-4" />Cetak / Simpan PDF
         </Button>
       </section>
@@ -88,7 +113,7 @@ export default function Laporan() {
       </dl>
       <Alert>{error}</Alert>
 
-      {loading ? <Loading /> : (
+      {memuat ? <Loading /> : (
         <>
           {/* HP: daftar kartu */}
           <ul className="grid gap-3 md:hidden print:hidden">
@@ -127,12 +152,12 @@ export default function Laporan() {
                 </div>
               </li>
             ))}
-            {!tampil.length && <li className="rounded-3xl border border-black/5 bg-surface p-6 text-center text-sm text-neutral-500">Belum ada data.</li>}
+            {!tampil.length && !error && <li className="rounded-3xl border border-black/5 bg-surface p-6 text-center text-sm text-neutral-500">Belum ada data.</li>}
           </ul>
 
           {/* Layar md ke atas: tabel */}
           <div className="hidden md:block print:hidden">
-            <Table kolom={['Tanggal', 'Siswa', 'Industri', 'Status', 'Masuk', 'Pulang', 'Jurnal']} kosong={!tampil.length}>
+            <Table kolom={['Tanggal', 'Siswa', 'Industri', 'Status', 'Masuk', 'Pulang', 'Jurnal']} kosong={!tampil.length && !error}>
               {tampil.map((r) => (
                 <tr key={r.id} className={kelasBaris(r)}>
                   <td className="whitespace-nowrap">{formatTanggal(r.tanggal)}</td>
@@ -150,43 +175,45 @@ export default function Laporan() {
       )}
 
       {/* Versi cetak */}
-      <section className="hidden text-[11px] text-black print:block">
-        <div className="mb-3 border-b-2 border-black pb-2 text-center">
-          <h1 className="text-base font-bold uppercase">Rekapitulasi Absensi & Jurnal PKL</h1>
-          <p>{data?.sekolah}</p>
-          <p>Periode {formatTanggal(dari)} s.d. {formatTanggal(sampai)}</p>
-          {f.siswa && <p>Siswa: {opsi.siswa.find((o) => o[0] === f.siswa)?.[1]}</p>}
-          {f.industri && <p>Industri: {opsi.industri.find((o) => o[0] === f.industri)?.[1]}</p>}
-          {f.jurusan && <p>Jurusan: {f.jurusan}</p>}
-        </div>
-        <table className="w-full border-collapse [&_td]:border [&_td]:border-black [&_td]:p-1 [&_td]:align-top [&_th]:border [&_th]:border-black [&_th]:p-1">
-          <thead><tr>{['No', 'Tanggal', 'Nama', 'Industri', 'Status', 'Masuk', 'Pulang', 'Kegiatan / Keterangan', 'Paraf'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
-          <tbody>
-            {tampil.map((r, i) => (
-              <tr key={r.id} className="break-inside-avoid">
-                <td>{i + 1}</td><td>{formatTanggal(r.tanggal)}</td><td>{r.nama_siswa}</td><td>{r.nama_industri}</td>
-                <td>{r.status_kehadiran === 'hadir' ? `Hadir (${labelMode(r.mode_kerja)})${r.di_luar_radius ? ', luar radius' : ''}${r.dikoreksi ? ', dikoreksi' : ''}` : `${r.status_kehadiran} (${r.status_validasi})`}</td>
-                <td>{jamDi(tz, r.jam_masuk)}</td>
-                <td>{r.status_pulang === 'Tidak Absen Pulang' ? 'Tidak absen' : jamDi(tz, r.jam_pulang)}</td>
-                <td>{r.kegiatan || r.keterangan}</td>
-                <td>{r.status_paraf === 'disetujui' ? '✓' : ''}</td>
-              </tr>
+      {!memuat && sesuai && (
+        <section className="hidden text-[11px] text-black print:block">
+          <div className="mb-3 border-b-2 border-black pb-2 text-center">
+            <h1 className="text-base font-bold uppercase">Rekapitulasi Absensi & Jurnal PKL</h1>
+            <p>{data?.sekolah}</p>
+            <p>Periode {formatTanggal(dari)} s.d. {formatTanggal(sampai)}</p>
+            {fAman.siswa && <p>Siswa: {opsi.siswa.find((o) => o[0] === fAman.siswa)?.[1]}</p>}
+            {fAman.industri && <p>Industri: {opsi.industri.find((o) => o[0] === fAman.industri)?.[1]}</p>}
+            {fAman.jurusan && <p>Jurusan: {fAman.jurusan}</p>}
+          </div>
+          <table className="w-full border-collapse [&_td]:border [&_td]:border-black [&_td]:p-1 [&_td]:align-top [&_th]:border [&_th]:border-black [&_th]:p-1">
+            <thead><tr>{['No', 'Tanggal', 'Nama', 'Industri', 'Status', 'Masuk', 'Pulang', 'Kegiatan / Keterangan', 'Paraf'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>
+              {tampil.map((r, i) => (
+                <tr key={r.id} className="break-inside-avoid">
+                  <td>{i + 1}</td><td>{formatTanggal(r.tanggal)}</td><td>{r.nama_siswa}</td><td>{r.nama_industri}</td>
+                  <td>{r.status_kehadiran === 'hadir' ? `Hadir (${labelMode(r.mode_kerja)})${r.di_luar_radius ? ', luar radius' : ''}${r.dikoreksi ? ', dikoreksi' : ''}` : `${r.status_kehadiran} (${r.status_validasi})`}</td>
+                  <td>{jamDi(tz, r.jam_masuk)}</td>
+                  <td>{r.status_pulang === 'Tidak Absen Pulang' ? 'Tidak absen' : jamDi(tz, r.jam_pulang)}</td>
+                  <td>{r.kegiatan || r.keterangan}</td>
+                  <td>{r.status_paraf === 'disetujui' ? '✓' : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2">{Object.entries(jumlah).map(([k, v]) => `${k}: ${v}`).join('  |  ')}</p>
+          <div className="mt-6 grid break-inside-avoid grid-cols-3 gap-6 text-center">
+            {[['Mengetahui,', 'Koordinator PKL / Hubin', profil.role === 'superadmin' ? profil.nama : ''],
+              ['', 'Pembimbing Industri', ''],
+              [formatTanggal(hariIni), 'Guru Pembimbing', profil.role === 'guru' ? profil.nama : '']].map(([atas, jabatan, nama]) => (
+              <div key={jabatan}>
+                <p className="h-4">{atas}</p><p>{jabatan}</p>
+                <div className="h-16" />
+                <p className="border-t border-black pt-1">{nama || ' '}</p>
+              </div>
             ))}
-          </tbody>
-        </table>
-        <p className="mt-2">{Object.entries(jumlah).map(([k, v]) => `${k}: ${v}`).join('  |  ')}</p>
-        <div className="mt-6 grid break-inside-avoid grid-cols-3 gap-6 text-center">
-          {[['Mengetahui,', 'Koordinator PKL / Hubin', profil.role === 'superadmin' ? profil.nama : ''],
-            ['', 'Pembimbing Industri', ''],
-            [formatTanggal(hariIni), 'Guru Pembimbing', profil.role === 'guru' ? profil.nama : '']].map(([atas, jabatan, nama]) => (
-            <div key={jabatan}>
-              <p className="h-4">{atas}</p><p>{jabatan}</p>
-              <div className="h-16" />
-              <p className="border-t border-black pt-1">{nama || ' '}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+          </div>
+        </section>
+      )}
     </div>
   )
 }

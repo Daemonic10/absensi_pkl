@@ -10,15 +10,15 @@ import { useHariIni } from './useHariIni'
 
 export default function Izin() {
   const { profil, tz } = useAuth()
-  const { data, error, loading, muat, hariIni, terkunci } = useHariIni()
+  const { data, error, loading, refreshing, muat, hariIni, terkunci } = useHariIni()
   const [jenis, setJenis] = useState('sakit')
   const [keterangan, setKeterangan] = useState('')
   const [foto, setFoto] = useState(null)
   const [pesan, setPesan] = useState('')
   const [sibuk, setSibuk] = useState(false)
 
-  if (loading) return <Loading />
-  if (error) return <Alert>{error}</Alert>
+  if (loading || refreshing) return <Loading />
+  if (!data) return error ? <Alert>{error}</Alert> : <Loading />
   const a = data.absen
   if (terkunci) return <Alert warna="amber">{terkunci === 'mulai' ? `PKL dimulai ${formatTanggal(data.penempatan.tgl_mulai)}.` : terkunci}</Alert>
   if (a && a.status_validasi !== 'ditolak') return (
@@ -46,6 +46,8 @@ export default function Izin() {
     <Card>
       <form onSubmit={kirim} className="space-y-4">
         <div><h1 className="text-xl font-semibold tracking-tight">Izin / Sakit / Libur</h1><p className="text-sm text-neutral-500">{formatTanggal(hariIni, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div>
+        {error && <Alert>{error}</Alert>}
+        {data.libur && <Alert warna="blue">Hari ini libur: <b>{data.libur.keterangan}</b>. Jika Anda masuk bekerja, absen lewat menu Beranda. Jika tidak absen, hari ini otomatis dihitung sebagai libur; tidak perlu mengajukan izin.</Alert>}
         {a?.status_validasi === 'ditolak' && (
           <Alert warna="red">Pengajuan {a.status_kehadiran} sebelumnya ditolak.{a.catatan_validasi && <> Alasan guru: <b>{a.catatan_validasi}</b>.</>} Anda bisa mengajukan ulang di bawah.</Alert>
         )}

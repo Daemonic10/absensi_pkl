@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../lib/supabaseClient'
 import { ambil, useData } from '../../lib/data'
+import { gabungLiburOtomatis } from '../../lib/libur'
 import { useAuth } from '../../context/AuthContext'
 import { formatTanggal, jamDi, tanggalDi } from '../../lib/date'
 import { Alert, Badge, Button, Card, Dikoreksi, Loading, Modal, StatusKehadiran, StatusKoreksi, StatusParaf, kelasBaris } from '../../components/ui'
@@ -13,13 +14,21 @@ export default function Riwayat() {
   const [revisi, setRevisi] = useState(null)
   const pindah = useNavigate()
   const { data: semua, error, loading, muat } = useData(async () => {
-    const [absen, koreksi] = await Promise.all([
+    const [absen, koreksi, penempatan] = await Promise.all([
       ambil(supabase.from('v_absensi').select('*').eq('siswa_id', profil.id).order('tanggal', { ascending: false }).limit(200)),
       ambil(supabase.from('v_koreksi').select('tanggal,status').eq('siswa_id', profil.id)),
+      ambil(supabase.from('penempatan_pkl').select('id, siswa_id, industri_id, tgl_mulai, tgl_selesai').eq('siswa_id', profil.id).maybeSingle()),
     ])
-    return { absen, koreksi }
+    let libur = []
+    if (penempatan?.tgl_mulai && penempatan?.tgl_selesai) {
+      libur = await ambil(supabase.from('hari_libur').select('*')
+        .gte('tanggal', penempatan.tgl_mulai).lte('tanggal', penempatan.tgl_selesai))
+    }
+    return { absen, koreksi, penempatan, libur }
   })
-  const data = semua?.absen
+  const data = gabungLiburOtomatis(semua?.absen, semua?.penempatan ? [semua.penempatan] : [], semua?.libur, hariIni)
+    .slice()
+    .sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')))
 
   if (loading) return <Loading />
   const koreksiPer = new Map()
@@ -29,7 +38,7 @@ export default function Riwayat() {
       <h1 className="text-xl font-semibold tracking-tight">Riwayat Kehadiran</h1>
       <Alert>{error}</Alert>
       <Button variant="secondary" className="w-full" onClick={() => pindah('/siswa/koreksi')}>Ajukan koreksi absensi</Button>
-      {!data?.length && <Card className="text-center text-sm text-neutral-500">Belum ada riwayat.</Card>}
+      {!error && !data?.length && <Card className="text-center text-sm text-neutral-500">Belum ada riwayat.</Card>}
       {data?.map((r) => (
         <Card key={r.id} className={`space-y-2 text-sm ${{ 'row-bahaya': '!border-red-300 !bg-red-50', 'row-waspada': '!border-orange-300 !bg-orange-50' }[kelasBaris(r)] || ''}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">

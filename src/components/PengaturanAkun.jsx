@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Settings, X, Loader2 } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
+import { pesanGalat } from '../lib/galat'
 
 const input =
   'w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-base text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-black focus:ring-2 focus:ring-[#FFC629] sm:text-sm'
@@ -42,7 +43,9 @@ function FormPassword() {
       if (error) throw error
       setPesan(['ok', 'Kata sandi berhasil diubah'])
       setBaru(''); setUlang('')
-    } catch (err) { setPesan(['err', err.message]) }
+    } catch (err) {
+      setPesan(['err', pesanGalat(err.message, 'Kata sandi gagal diubah. Coba lagi beberapa saat lagi.', true)])
+    }
     setSibuk(false)
   }
 
@@ -88,7 +91,7 @@ function FormEmail({ emailSaatIni }) {
         ? 'Batas pengiriman email tercapai. Tunggu beberapa saat lalu coba lagi, atau minta admin mengubah email Anda.'
         : /already.*registered|exists/i.test(err.message)
           ? 'Email tersebut sudah dipakai akun lain.'
-          : err.message
+          : pesanGalat(err.message, 'Email gagal diubah. Coba lagi beberapa saat lagi.', true)
       setPesan(['err', msg])
     }
     setSibuk(false)

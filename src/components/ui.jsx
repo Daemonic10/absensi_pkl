@@ -2,6 +2,7 @@ import { Children, cloneElement, Fragment, isValidElement, useState } from 'reac
 import { CircleX, Hourglass, Loader2, PencilLine, Search, TriangleAlert, X, Image as ImageIcon } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { labelMode } from '../lib/mode'
+import { pesanGalat } from '../lib/galat'
 
 /* Input: tinggi 44px (touch target), font 16px di HP agar iOS tidak zoom */
 export const inputCls =
@@ -129,17 +130,29 @@ export function Table({ kolom, children, kosong, teksKosong = 'Belum ada data.' 
 /** Tombol lihat foto di bucket privat (signed URL 5 menit). */
 export function FotoLink({ path, label = 'Foto' }) {
   const [url, setUrl] = useState(null)
+  const [memuat, setMemuat] = useState(false)
+  const [galat, setGalat] = useState('')
   if (!path) return null
   const buka = async () => {
-    const { data, error } = await supabase.storage.from('pkl-foto').createSignedUrl(path, 300)
-    if (error) return alert(error.message)
-    setUrl(data.signedUrl)
+    setMemuat(true); setGalat('')
+    try {
+      const { data, error } = await supabase.storage.from('pkl-foto').createSignedUrl(path, 300)
+      if (error) throw error
+      setUrl(data.signedUrl)
+    } catch (e) {
+      setGalat(pesanGalat(e?.message, 'Foto gagal dibuka. Periksa koneksi internet lalu coba lagi.', true))
+    } finally {
+      setMemuat(false)
+    }
   }
   return (
     <>
-      <button type="button" onClick={buka} className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-black underline decoration-brand decoration-2 underline-offset-4 print:hidden">
-        <ImageIcon className="size-3.5" />{label}
+      <button type="button" onClick={buka} disabled={memuat} aria-busy={memuat}
+        className="inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-black underline decoration-brand decoration-2 underline-offset-4 disabled:cursor-wait disabled:opacity-60 print:hidden">
+        {memuat ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <ImageIcon className="size-3.5" aria-hidden="true" />}
+        {memuat ? 'Membuka…' : label}
       </button>
+      {galat && <p role="alert" className="mt-1 text-xs font-medium text-red-700 print:hidden">{galat}</p>}
       {url && <Modal judul={label} onClose={() => setUrl(null)}><img src={url} alt={label} className="w-full rounded-2xl" /></Modal>}
     </>
   )

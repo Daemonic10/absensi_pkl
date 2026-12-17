@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Camera } from 'lucide-react'
 
+const BATAS_FOTO_BARU_MS = 10 * 60 * 1000
+
 /**
  * capture="user" membuka kamera depan di HP, tetapi hanya "petunjuk" bagi browser.
  * Karena itu foto lama (dari galeri) juga ditolak lewat waktu file.
@@ -19,9 +21,9 @@ export default function KameraInput({ file, onChange, label = 'Ambil foto selfie
     const f = e.target.files?.[0]
     e.target.value = ''
     if (!f) return
-    if (harusBaru && Date.now() - f.lastModified > 2 * 60 * 1000) {
+    if (harusBaru && f.lastModified > 0 && Date.now() - f.lastModified > BATAS_FOTO_BARU_MS) {
       onChange(null)
-      return setError('Gunakan foto langsung dari kamera, bukan dari galeri.')
+      return setError('Gunakan foto yang baru diambil langsung dari kamera, bukan dari galeri.')
     }
     setError('')
     onChange(f)

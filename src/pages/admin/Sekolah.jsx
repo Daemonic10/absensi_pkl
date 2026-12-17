@@ -10,7 +10,7 @@ import { Alert, Badge, Button, Card, Field, Loading, inputCls } from '../../comp
 export default function Sekolah() {
   const { data, error, loading } = useData(() => ambil(supabase.from('pengaturan_sekolah').select('*').single()))
   if (loading) return <Loading />
-  if (error) return <Alert>{error}</Alert>
+  if (!data) return error ? <Alert>{error}</Alert> : <Loading />
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <Form awal={{ ...data, latitude: data.latitude ?? '', longitude: data.longitude ?? '' }} />
@@ -56,7 +56,7 @@ function Form({ awal }) {
 
 function DaftarLibur() {
   const { tz } = useAuth()
-  const { data, error, loading, muat } = useData(async () => {
+  const { data, error, loading, refreshing, muat } = useData(async () => {
     const [libur, industri] = await Promise.all([
       ambil(supabase.from('hari_libur').select('*, industri(nama_industri)').order('tanggal', { ascending: false })),
       ambil(supabase.from('industri').select('id,nama_industri').order('nama_industri')),
@@ -86,14 +86,15 @@ function DaftarLibur() {
 
   const hapus = async (l) => {
     if (!confirm(`Hapus libur ${formatTanggal(l.tanggal)} (${l.keterangan})?`)) return
-    try { await ambil(supabase.from('hari_libur').delete().eq('id', l.id)); muat() } catch (err) { alert(err.message) }
+    setPesan('')
+    try { await ambil(supabase.from('hari_libur').delete().eq('id', l.id)); muat() } catch (err) { setPesan(err.message) }
   }
 
   return (
     <Card className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold tracking-tight">Hari Libur Nasional / Khusus</h2>
-        <p className="text-xs text-neutral-500">Tanggal merah kalender atau libur khusus. Siswa yang tetap masuk bekerja tetap dapat absen seperti biasa.</p>
+        <p className="text-xs text-neutral-500">Tanggal merah kalender atau libur khusus. Siswa yang tetap masuk bekerja tetap dapat absen seperti biasa; yang tidak absen otomatis dihitung libur.</p>
       </div>
       <Alert>{error || pesan}</Alert>
       <form onSubmit={tambah} className="space-y-3">
@@ -108,11 +109,11 @@ function DaftarLibur() {
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
           <input required className={inputCls} placeholder="Keterangan (mis. Hari Kemerdekaan / Cuti Bersama)" value={keterangan} onChange={(e) => setKeterangan(e.target.value)} aria-label="Keterangan libur" />
-          <Button type="submit" loading={sibuk} className="sm:shrink-0"><Plus className="size-4" />Tambah</Button>
+          <Button type="submit" loading={sibuk || refreshing} className="sm:shrink-0"><Plus className="size-4" />Tambah</Button>
         </div>
       </form>
 
-      {loading ? <Loading /> : (
+      {loading || refreshing ? <Loading /> : (
         <ul className="divide-y divide-black/5 rounded-2xl border border-black/10 bg-white">
           {(data?.libur || []).map((l) => (
             <li key={l.id} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
@@ -123,7 +124,7 @@ function DaftarLibur() {
                 </div>
                 <p className="truncate text-neutral-600">{l.keterangan}</p>
               </div>
-              <Button variant="danger" aria-label="Hapus libur" onClick={() => hapus(l)}><Trash2 className="size-4" /></Button>
+              <Button variant="danger" aria-label="Hapus libur" disabled={refreshing} onClick={() => hapus(l)}><Trash2 className="size-4" /></Button>
             </li>
           ))}
           {!data?.libur.length && <li className="p-4 text-center text-xs text-neutral-500">Belum ada tanggal libur ditambahkan.</li>}

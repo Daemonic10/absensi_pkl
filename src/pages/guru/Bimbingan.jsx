@@ -8,7 +8,7 @@ import { Alert, Button, Card, Field, Loading, Modal, Table, inputCls } from '../
 
 export default function Bimbingan() {
   const { profil } = useAuth()
-  const { data, error, loading, muat } = useData(async () => {
+  const { data, error, loading, refreshing, muat } = useData(async () => {
     const [siswa, bebas, industri] = await Promise.all([
       ambil(supabase.from('penempatan_pkl').select('*, siswa:users!penempatan_pkl_siswa_id_fkey(nama,kelas,jurusan)').eq('guru_id', profil.id)),
       rpc('siswa_tanpa_pembimbing'),
@@ -51,7 +51,7 @@ export default function Bimbingan() {
   }))
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value })
 
-  if (loading) return <Loading />
+  if (loading || refreshing) return <Loading />
   const industriBimbingan = data?.industri.filter((i) => data.siswa.some((s) => s.industri_id === i.id)) || []
   return (
     <div className="space-y-3">

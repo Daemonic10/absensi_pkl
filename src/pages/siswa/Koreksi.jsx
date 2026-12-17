@@ -19,7 +19,7 @@ export default function Koreksi() {
   const [jenisPilih, setJenisPilih] = useState(params.get('jenis') || '')
   const [sukses, setSukses] = useState('')
 
-  const { data, error, loading, muat } = useData(async () => {
+  const { data, error, loading, refreshing, muat } = useData(async () => {
     const [penempatan, absen, daftar] = await Promise.all([
       ambil(supabase.from('penempatan_pkl').select('tgl_mulai,tgl_selesai,industri_id').eq('siswa_id', profil.id).maybeSingle()),
       ambil(supabase.from('v_absensi').select('*').eq('siswa_id', profil.id).eq('tanggal', tanggal).maybeSingle()),
@@ -29,14 +29,15 @@ export default function Koreksi() {
   }, [tanggal])
 
   if (loading && !data) return <Loading />
-  if (error) return <Alert>{error}</Alert>
+  if (!data) return error ? <Alert>{error}</Alert> : <Loading />
   const { penempatan: p, absen, daftar } = data
   if (!p?.tgl_mulai || !p.tgl_selesai) return <Alert warna="orange">Jadwal PKL Anda belum diatur. Hubungi guru pembimbing.</Alert>
 
   const paling = geserHari(hariIni, -BATAS_HARI_KOREKSI)
   const min = p.tgl_mulai > paling ? p.tgl_mulai : paling
   const max = p.tgl_selesai < hariIni ? p.tgl_selesai : hariIni
-  const tersedia = tanggal >= min && tanggal <= max ? jenisTersedia(absen, tanggal, hariIni) : []
+  const adaRentang = min <= max
+  const tersedia = adaRentang && tanggal >= min && tanggal <= max ? jenisTersedia(absen, tanggal, hariIni) : []
   const jenis = tersedia.includes(jenisPilih) ? jenisPilih : tersedia[0]
 
   return (
@@ -46,20 +47,32 @@ export default function Koreksi() {
         <p className="text-sm text-neutral-600">Lupa absen, salah pilih mode, salah foto, lupa jurnal, atau sakit di hari yang sudah lewat. Perubahan baru berlaku setelah disetujui guru pembimbing.</p>
       </div>
 
+      {error && <Alert>{error}</Alert>}
       {sukses && <Alert warna="green">{sukses}</Alert>}
 
       <Card className="space-y-4">
-        <Field label={`Tanggal yang dikoreksi (maks. ${BATAS_HARI_KOREKSI} hari ke belakang)`}>
-          <input type="date" className={inputCls} value={tanggal} min={min} max={max}
-            onChange={(e) => e.target.value && (setSukses(''), setTanggal(e.target.value))} />
-        </Field>
-
-        {loading || data.untuk !== tanggal ? <Loading /> : !tersedia.length ? (
-          <Alert warna="amber">{alasanKosong(absen, tanggal, hariIni, min, max)}</Alert>
+        {!adaRentang ? (
+          <Alert warna="amber">{alasanRentang(p, hariIni, paling)}</Alert>
         ) : (
-          <FormKoreksi key={`${tanggal}-${jenis}`} tanggal={tanggal} absen={absen} industriId={p.industri_id} tersedia={tersedia} jenis={jenis}
-            onJenis={setJenisPilih}
-            selesai={() => { setSukses('Koreksi terkirim. Guru pembimbing akan memeriksanya.'); muat() }} />
+          <>
+            <Field label={`Tanggal yang dikoreksi (maks. ${BATAS_HARI_KOREKSI} hari ke belakang)`}>
+              <input type="date" className={inputCls} value={tanggal} min={min} max={max}
+                onChange={(e) => e.target.value && (setSukses(''), setTanggal(e.target.value))} />
+            </Field>
+
+            {loading || refreshing || (data.untuk !== tanggal && !error) ? <Loading /> : data.untuk !== tanggal ? (
+              <div className="space-y-3">
+                <p className="text-sm text-neutral-600">Data untuk tanggal yang dipilih belum berhasil dimuat.</p>
+                <Button variant="secondary" onClick={muat}>Coba lagi</Button>
+              </div>
+            ) : !tersedia.length ? (
+              <Alert warna="amber">{alasanKosong(absen, tanggal, hariIni, min, max)}</Alert>
+            ) : (
+              <FormKoreksi key={`${tanggal}-${jenis}`} tanggal={tanggal} absen={absen} industriId={p.industri_id} tersedia={tersedia} jenis={jenis}
+                onJenis={setJenisPilih}
+                selesai={() => { setSukses('Koreksi terkirim. Guru pembimbing akan memeriksanya.'); muat() }} />
+            )}
+          </>
         )}
       </Card>
 
@@ -68,6 +81,14 @@ export default function Koreksi() {
       {daftar.map((k) => <ItemKoreksi key={k.id} k={k} selesai={muat} />)}
     </div>
   )
+}
+
+function alasanRentang(p, hariIni, paling) {
+  if (hariIni < p.tgl_mulai)
+    return `PKL Anda baru dimulai ${formatTanggal(p.tgl_mulai)}. Koreksi baru bisa diajukan setelah masa PKL berjalan.`
+  if (p.tgl_selesai < paling)
+    return `Masa PKL sudah berakhir pada ${formatTanggal(p.tgl_selesai)}. Koreksi hanya bisa diajukan maksimal ${BATAS_HARI_KOREKSI} hari ke belakang.`
+  return `Tidak ada tanggal dalam periode PKL yang bisa dikoreksi (maksimal ${BATAS_HARI_KOREKSI} hari ke belakang).`
 }
 
 function alasanKosong(absen, tanggal, hariIni, min, max) {

@@ -67,7 +67,7 @@ export default function Akun({ role }) {
   }
 
   if (loading) return <Loading />
-  if (error) return <Alert>{error}</Alert>
+  if (!data) return error ? <Alert>{error}</Alert> : <Loading />
   const nama = (list, id, k) => list.find((x) => x.id === id)?.[k] || '-'
   const tampil = data.users.filter((u) => cocok([u.nama, u.username, u.nomor_induk, u.email, u.kelas, u.jurusan].filter(Boolean).join(' '), cari))
   const input = (k, label, extra = {}) => <Field label={label}><input className={inputCls} value={form[k]} onChange={set(k)} {...extra} /></Field>
@@ -93,6 +93,7 @@ export default function Akun({ role }) {
 
   return (
     <div className="space-y-3">
+      {error && <Alert>{error}</Alert>}
       <div className="flex flex-wrap items-center gap-2 sm:gap-3">
         <h1 className="mr-auto text-xl font-semibold tracking-tight">{siswa ? 'Siswa' : 'Guru Pembimbing'} ({data.users.length})</h1>
         <input placeholder="Cari..." type="search" aria-label="Cari" className={`${inputCls} order-last !w-full sm:order-none sm:!w-60`} value={cari} onChange={(e) => setCari(e.target.value)} />
