@@ -1,4 +1,6 @@
-/** Ambil libur yang berlaku pada tanggal tertentu; libur khusus industri didahulukan dari libur nasional. */
+import { geserHari, hariIso, NAMA_HARI } from './date'
+
+/** Ambil libur bertanggal yang berlaku; libur khusus industri didahulukan dari libur nasional. */
 export function pilihLibur(liburList, industriId, tanggal) {
   const padaTanggal = (liburList || []).filter((l) => l.tanggal === tanggal)
   return padaTanggal.find((l) => l.industri_id && l.industri_id === industriId)
@@ -6,26 +8,44 @@ export function pilihLibur(liburList, industriId, tanggal) {
     || null
 }
 
+/** Libur rutin: hari yang bukan hari kerja industri, diperlakukan seperti libur nasional. */
+export function liburRutin(industri, tanggal) {
+  const hariKerja = industri?.hari_kerja || [1, 2, 3, 4, 5]
+  const h = hariIso(tanggal)
+  if (hariKerja.includes(h)) return null
+  return { tanggal, keterangan: `bukan hari kerja (${NAMA_HARI[h - 1]})`, industri_id: industri?.id || null }
+}
+
+/** Libur yang berlaku untuk penempatan pada tanggal tertentu: libur bertanggal atau libur rutin. */
+export function pilihLiburPada(penempatan, liburList, tanggal) {
+  return pilihLibur(liburList, penempatan?.industri_id, tanggal)
+    || liburRutin(penempatan?.industri, tanggal)
+}
+
 /**
  * Gabungkan baris absensi dengan entri "Libur" otomatis untuk siswa yang tidak absen
- * pada hari libur di masa PKL-nya. Baris absensi yang sudah ada (hadir/izin/sakit/libur) tetap dipakai.
+ * pada hari libur (bertanggal maupun bukan hari kerja industri) di masa PKL-nya.
+ * Baris absensi yang sudah ada (hadir/izin/sakit/libur) tetap dipakai.
+ * `rentang` ({ dari, sampai }) membatasi tanggal yang dicakup, mis. periode laporan.
  */
-export function gabungLiburOtomatis(rows, penempatan, libur, hariIni) {
+export function gabungLiburOtomatis(rows, penempatan, libur, hariIni, rentang = {}) {
   const awal = rows || []
-  if (!libur?.length || !penempatan?.length) return awal
+  if (!penempatan?.length) return awal
   const hasil = [...awal]
   const ada = new Set(awal.map((r) => `${r.siswa_id}|${r.tanggal}`))
-  const tanggalLibur = [...new Set(libur.map((l) => l.tanggal))]
-    .filter((t) => !hariIni || t <= hariIni)
   let bertambah = false
   for (const p of penempatan) {
     if (!p?.siswa_id || !p.tgl_mulai || !p.tgl_selesai) continue
     const siswa = p.siswa || {}
-    for (const tanggal of tanggalLibur) {
-      if (tanggal < p.tgl_mulai || tanggal > p.tgl_selesai) continue
+    let mulai = p.tgl_mulai
+    if (rentang.dari && rentang.dari > mulai) mulai = rentang.dari
+    let akhir = p.tgl_selesai
+    if (rentang.sampai && rentang.sampai < akhir) akhir = rentang.sampai
+    if (hariIni && hariIni < akhir) akhir = hariIni
+    for (let tanggal = mulai; tanggal <= akhir; tanggal = geserHari(tanggal, 1)) {
       const kunci = `${p.siswa_id}|${tanggal}`
       if (ada.has(kunci)) continue
-      const l = pilihLibur(libur, p.industri_id, tanggal)
+      const l = pilihLiburPada(p, libur, tanggal)
       if (!l) continue
       ada.add(kunci)
       bertambah = true

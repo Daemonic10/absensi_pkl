@@ -3,7 +3,8 @@ import { Loader2 } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import { ambil, useData } from '../../lib/data'
 import { useAuth } from '../../context/AuthContext'
-import { formatTanggal, hariIso, jamDi, tanggalDi } from '../../lib/date'
+import { formatTanggal, jamDi, tanggalDi } from '../../lib/date'
+import { pilihLiburPada } from '../../lib/libur'
 import { Alert, Badge, Dikoreksi, FotoLink, Loading, LuarRadius, StatusKehadiran, StatusParaf, Table, kelasBaris } from '../../components/ui'
 
 export default function Monitoring() {
@@ -35,9 +36,8 @@ export default function Monitoring() {
   if (loading) return <Loading />
   const baris = (data?.siswa || []).map((p) => {
     const a = data.absensi.get(p.siswa_id)
-    const libur = (data.libur || []).find((l) => l.industri_id === p.industri_id) || (data.libur || []).find((l) => !l.industri_id)
+    const libur = pilihLiburPada(p, data.libur, hariIni)
     const aktif = !libur && p.tgl_mulai && hariIni >= p.tgl_mulai && hariIni <= p.tgl_selesai
-      && (p.industri?.hari_kerja || [1, 2, 3, 4, 5]).includes(hariIso(hariIni))
     const belum = aktif && (!a || a.status_validasi === 'ditolak')
     return { p, a, aktif, belum, libur }
   })

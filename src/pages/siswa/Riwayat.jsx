@@ -17,7 +17,7 @@ export default function Riwayat() {
     const [absen, koreksi, penempatan] = await Promise.all([
       ambil(supabase.from('v_absensi').select('*').eq('siswa_id', profil.id).order('tanggal', { ascending: false }).limit(200)),
       ambil(supabase.from('v_koreksi').select('tanggal,status').eq('siswa_id', profil.id)),
-      ambil(supabase.from('penempatan_pkl').select('id, siswa_id, industri_id, tgl_mulai, tgl_selesai').eq('siswa_id', profil.id).maybeSingle()),
+      ambil(supabase.from('penempatan_pkl').select('id, siswa_id, industri_id, tgl_mulai, tgl_selesai, industri(nama_industri, hari_kerja)').eq('siswa_id', profil.id).maybeSingle()),
     ])
     let libur = []
     if (penempatan?.tgl_mulai && penempatan?.tgl_selesai) {

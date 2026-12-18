@@ -2,6 +2,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { ambil, useData } from '../../lib/data'
 import { useAuth } from '../../context/AuthContext'
 import { tanggalDi } from '../../lib/date'
+import { pilihLiburPada } from '../../lib/libur'
 
 /** Penempatan, lokasi, dan absensi hari ini milik siswa yang login. */
 export function useHariIni() {
@@ -14,7 +15,7 @@ export function useHariIni() {
       ambil(supabase.from('hari_libur').select('*').eq('tanggal', hariIni)),
       ambil(supabase.from('v_absensi').select('*').eq('siswa_id', profil.id).eq('tanggal', hariIni).maybeSingle()),
     ])
-    const libur = liburList.find((l) => l.industri_id === penempatan?.industri_id) || liburList.find((l) => !l.industri_id) || null
+    const libur = pilihLiburPada(penempatan, liburList, hariIni)
     return { penempatan, sekolah, absen, libur }
   }, [hariIni])
 

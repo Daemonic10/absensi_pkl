@@ -21,7 +21,7 @@ export default function Laporan() {
       ambilSemua(() => supabase.from('v_absensi').select('*').gte('tanggal', dari).lte('tanggal', sampai)
         .order('tanggal').order('nama_siswa').order('id')),
       ambil(supabase.from('pengaturan_sekolah').select('nama_sekolah').single()),
-      ambil(supabase.from('penempatan_pkl').select('siswa_id, industri_id, tgl_mulai, tgl_selesai, siswa:users!penempatan_pkl_siswa_id_fkey(nama,kelas,jurusan), industri(nama_industri)')),
+      ambil(supabase.from('penempatan_pkl').select('siswa_id, industri_id, tgl_mulai, tgl_selesai, siswa:users!penempatan_pkl_siswa_id_fkey(nama,kelas,jurusan), industri(nama_industri,hari_kerja)')),
       ambil(supabase.from('hari_libur').select('*').gte('tanggal', dari).lte('tanggal', sampai)),
     ])
     return { rows, sekolah: sekolah.nama_sekolah, penempatan, libur, dari, sampai }
@@ -30,7 +30,7 @@ export default function Laporan() {
   const sesuai = !!data && data.dari === dari && data.sampai === sampai
   const memuat = loading || refreshing || (!error && !sesuai)
   const semuaRows = useMemo(
-    () => (sesuai ? gabungLiburOtomatis(data.rows, data.penempatan, data.libur, hariIni) : []),
+    () => (sesuai ? gabungLiburOtomatis(data.rows, data.penempatan, data.libur, hariIni, { dari: data.dari, sampai: data.sampai }) : []),
     [sesuai, data, hariIni],
   )
   const opsi = useMemo(() => {

@@ -64,6 +64,7 @@ Rekap admin dan laporan guru memakai `components/Laporan.jsx`.
 - PDF memakai dialog cetak browser (pilih **Simpan sebagai PDF**).
 - Izin yang ditolak boleh diganti absen masuk atau pengajuan ulang di hari yang sama.
 - Peringatan "belum absen" hanya muncul pada hari kerja industri dalam periode PKL (di luar tanggal di `hari_libur`).
+- Hari yang bukan hari kerja industri (mis. Sabtu/Minggu) otomatis diperlakukan seperti libur nasional: muncul info libur, tidak dihitung "belum absen", dan tercatat sebagai Libur.
 - Guru dapat mengatur hari kerja rutin industri tempat siswa bimbingannya PKL.
 - Siswa yang shift atau perusahaannya tutup mendadak dapat mengajukan **Libur** (bukti foto opsional) untuk disetujui guru, terpisah dari **Izin/Sakit**.
 
