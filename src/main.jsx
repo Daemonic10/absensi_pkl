@@ -6,6 +6,9 @@ import './index.css'
 import App from './App'
 import ErrorBoundary from './components/ErrorBoundary'
 import { AuthProvider } from './context/AuthContext'
+import { inisialisasiPwa } from './lib/pwa'
+
+inisialisasiPwa()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

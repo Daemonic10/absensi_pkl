@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Settings, X, Loader2 } from 'lucide-react'
+import { CheckCircle2, Download, Settings, X, Loader2 } from 'lucide-react'
 import { supabase } from '../lib/supabaseClient'
 import { pesanGalat } from '../lib/galat'
+import { pasangPwa, usePwa } from '../lib/pwa'
 
 const input =
   'w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-base text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-black focus:ring-2 focus:ring-[#FFC629] sm:text-sm'
@@ -114,6 +115,34 @@ function FormEmail({ emailSaatIni }) {
   )
 }
 
+function PanelAplikasi() {
+  const { terpasang, prompt } = usePwa()
+  if (!import.meta.env.PROD) {
+    return <p className="rounded-2xl bg-[#F1F1EF] p-3.5 text-sm text-neutral-600">Pemasangan aplikasi aktif setelah situs di-deploy (build produksi).</p>
+  }
+  if (terpasang) {
+    return (
+      <div className="flex items-start gap-2 rounded-2xl border border-[#FFC629] bg-[#FFF0B8] p-4 text-sm font-medium text-black">
+        <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <span>Aplikasi sudah terpasang di perangkat ini. Buka lewat ikonnya di layar utama.</span>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-3">
+      <div className="rounded-2xl bg-[#F1F1EF] p-3.5 text-sm text-neutral-700">
+        Simpan aplikasi ke layar utama agar bisa dibuka cepat seperti aplikasi biasa, lengkap dengan ikonnya.
+      </div>
+      <Tombol type="button" onClick={pasangPwa}>
+        <Download className="size-4" aria-hidden="true" />{prompt ? 'Pasang sekarang' : 'Lihat cara pasang'}
+      </Tombol>
+      <p className="text-xs text-neutral-500">
+        {prompt ? 'Ikuti dialog pemasangan dari browser.' : 'Kami tampilkan langkah singkat sesuai perangkat Anda.'}
+      </p>
+    </div>
+  )
+}
+
 /** Tombol roda gigi + modal pengaturan akun (ubah kata sandi & email). Mandiri: hanya butuh supabase & lucide-react. */
 export default function PengaturanAkun({ className = 'bg-black/10 hover:bg-black/20' }) {
   const [buka, setBuka] = useState(false)
@@ -145,12 +174,12 @@ export default function PengaturanAkun({ className = 'bg-black/10 hover:bg-black
               <button type="button" onClick={() => setBuka(false)} aria-label="Tutup"
                 className="grid size-9 place-items-center rounded-full border border-black/10 hover:border-black"><X className="size-5" /></button>
             </div>
-            <div className="mb-4 grid grid-cols-2 gap-2">
-              {[['password', 'Kata sandi'], ['email', 'Email']].map(([k, label]) => (
+            <div className="mb-4 grid grid-cols-3 gap-2">
+              {[['password', 'Sandi'], ['email', 'Email'], ['aplikasi', 'Aplikasi']].map(([k, label]) => (
                 <Tombol key={k} type="button" aktif={tab === k} aria-pressed={tab === k} onClick={() => setTab(k)}>{label}</Tombol>
               ))}
             </div>
-            {tab === 'password' ? <FormPassword /> : <FormEmail emailSaatIni={emailSaatIni} />}
+            {tab === 'password' ? <FormPassword /> : tab === 'email' ? <FormEmail emailSaatIni={emailSaatIni} /> : <PanelAplikasi />}
           </div>
         </div>
       )}

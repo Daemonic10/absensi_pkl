@@ -1,7 +1,8 @@
 import { Suspense } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
+import { Download, LogOut } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { pasangPwa, usePwa } from '../lib/pwa'
 import PengaturanAkun from './PengaturanAkun'
 import { Loading } from './ui'
 
@@ -11,6 +12,7 @@ import { Loading } from './ui'
  */
 export default function Layout({ menu, mobile = false }) {
   const { profil, logout } = useAuth()
+  const { terpasang } = usePwa()
   const inisial = (profil.nama || '?').trim().charAt(0).toUpperCase()
   const lebar = mobile ? 'max-w-md' : 'max-w-6xl'
 
@@ -44,6 +46,12 @@ export default function Layout({ menu, mobile = false }) {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
+            {import.meta.env.PROD && !terpasang && (
+              <button type="button" onClick={pasangPwa} aria-label="Pasang aplikasi" title="Pasang aplikasi"
+                className={`size-11 shrink-0 place-items-center rounded-full border border-black/10 bg-white text-black transition-colors hover:border-black ${mobile ? 'grid' : 'hidden sm:grid'}`}>
+                <Download className="size-5" />
+              </button>
+            )}
             {!mobile && <PengaturanAkun className="border border-black/10 bg-white hover:border-black" />}
             <button type="button" onClick={logout} aria-label="Keluar"
               className="flex size-11 shrink-0 items-center justify-center gap-2 rounded-full border border-black/10 bg-white text-sm font-medium transition-colors hover:border-black sm:w-auto sm:px-5">

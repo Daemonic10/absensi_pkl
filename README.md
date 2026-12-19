@@ -57,6 +57,16 @@ absensi-pkl/
 ```
 Rekap admin dan laporan guru memakai `components/Laporan.jsx`.
 
+## 5. PWA (aplikasi bisa dipasang)
+- `public/manifest.webmanifest` + ikon di `public/icons/` membuat aplikasi bisa dipasang ke layar utama.
+- `public/sw.js` mendaftar otomatis hanya di build produksi: halaman memakai network-first (fallback ke cache/`offline.html`), aset statis cache-first, sedangkan request Supabase/API tidak pernah di-cache.
+- Cara memasang dibuat mudah untuk siswa/guru:
+  - banner **Pasang aplikasi** muncul otomatis di Android/Chrome (dialog bawaan browser) dan **Cara pasang** di iPhone/iPad (panduan 3 langkah);
+  - banner bisa ditutup dan kembali muncul setelah 3 hari; tombol ikon unduh di header siswa (dan `sm+` untuk guru/admin) serta tab **Aplikasi** di menu Pengaturan Akun selalu tersedia untuk memasang atau membuka panduan;
+  - panduan berisi langkah sesuai perangkat (Safari iOS, Chrome Android, Chrome/Edge desktop).
+- Banner "Versi baru tersedia" muncul saat ada deploy baru; tombol **Muat ulang** mengganti service worker.
+- Uji lokal: `npm run build` lalu `npm run preview` (bukan `npm run dev`, karena service worker sengaja tidak aktif di mode dev).
+
 ## Keputusan desain
 - Siswa dan guru tidak bisa menulis langsung ke tabel. Semua aksi lewat fungsi PostgreSQL yang
   memeriksa ulang radius, periode PKL, jam server, anti-dobel, dan kewajiban jurnal.
